@@ -238,7 +238,7 @@ What `make test` checks:
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 
-CI (`.github/workflows/ci.yml`) builds the toolchain pieces, KoshaDB and Pravaha from source on Linux and runs the suite with the KoshaDB test required.
+There is no CI yet. Run `PRAVAHA_REQUIRE_KOSHA=1 make test` before a release so the KoshaDB test cannot be skipped.
 
 ### Legacy T0 interpreter
 

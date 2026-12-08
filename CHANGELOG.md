@@ -6,7 +6,7 @@ All notable changes to **Pravaha** are documented in this file.
 
 > **Note on earlier entries.** The v0.3–v0.6.0 entries below are kept as written at the time. Several of their descriptions ("enterprise", "production", "FIPS crypto", "load certification", "`20.5×` faster than Node.js", "native arm64") overstated what the code did. The README now describes the project's actual scope, and the entry below records what was corrected.
 
-## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real, CI added
+## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
 ### Added: native serving (needs a `sassembly-run` that takes the socket flags)
 - **`NATIVE=1`** for `make serve` / `replay` / `app`, and **`PRAVAHA_NATIVE_RUN=<sassembly-run>`** for `make test`: the server and the whole suite run as translated host code with no `yantra-run`. `SASSEMBLY_RUN` names the wrapper. The released `v1.2.1` wrapper refuses the flags; the change is proposed in the Sassembly tree.
@@ -52,7 +52,6 @@ All notable changes to **Pravaha** are documented in this file.
 ### Added
 - **`hmac <key> <text>` CLI command**, checked in the tests against RFC 4231 test case 2. The tests use it to sign requests, so they no longer call `openssl`.
 - **`GET /api/cb/status`:** read-only breaker state.
-- **CI (`.github/workflows/ci.yml`):** builds the toolchain pieces, KoshaDB and Pravaha from source on Linux and runs the suite with the KoshaDB test required.
 - **Tests:** exact status-code sequence for a 22-request session; replay and tampering cases for signed requests; missing key file; breaker recovery against a real KoshaDB.
 
 ### Removed
