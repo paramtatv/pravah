@@ -1,0 +1,20 @@
+// प्रवाह (Pravaha) Sample Backend App (Node.js / Express Alternative in Sanskrit)
+// Supports both Sanskrit directives and JS-style aliases!
+
+// 1. Schedule a high-priority microtask (Promise.resolve().then equivalent)
+सूक्ष्मकार्यम् 1 108
+
+// 2. Schedule async timers (setTimeout equivalents at tick 2 and tick 4)
+कालनियोजनम् 1 2
+कालनियोजनम् 2 4
+
+// 3. Enqueue HTTP requests into the non-blocking Event Loop
+निवेदनम् /
+निवेदनम् /api/fib
+निवेदनम् /api/admin 0
+निवेदनम् /api/admin 108
+निवेदनम् /missing
+निवेदनम् /health
+
+// 4. Drain Event Loop
+घटनाचक्रम्
