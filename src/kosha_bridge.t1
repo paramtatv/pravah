@@ -2,7 +2,7 @@
 आयातः अष्टक ।
 
 ॰ ============================================================================
-॰ कोषसेतुः (kosha_bridge.t1) — Pravaha v0.5 Zero-Copy Direct Bridge to KoshaDB
+॰ कोषसेतुः (kosha_bridge.t1) — Pravaha v0.6 Direct File Bridge to KoshaDB
 ॰ Reads live KoshaDB v0.4/v0.5 binary SSD files (कोषसूची, कोषपृष्ठम्०..७)
 ॰ directly from shared YANTRA_FILES / --files DIR, verifying Castagnoli CRC-32C
 ॰ (0x82F63B78) and MVCC pg_xact visibility with ZERO TCP loopback overhead!
@@ -12,6 +12,9 @@
 सार्वजनिक चरः कोषयोगफलम् ॱॱ न६४ भवति ० ।
 सार्वजनिक चरः कोषअग्रलेखः ॱॱ न६४ भवति ० ।
 सार्वजनिक चरः कोषचक्रशुद्धम् ॱॱ न६४ भवति ० ।
+॰ कोषदोषः = 1 when the KoshaDB catalog (कोषसूची) was missing, short or failed its CRC-32C:
+॰ the fault signal the circuit breaker (रक्षकः) counts. A row that is simply absent is not a fault.
+सार्वजनिक चरः कोषदोषः ॱॱ न६४ भवति ० ।
 
 सार्वजनिक चरः प्राप्तम् ॱॱ न६४ भवति ० ।
 सार्वजनिक चरः प्राप्तमानम्१ ॱॱ न६४ भवति ० ।
@@ -134,8 +137,10 @@
     कोषयोगफलम् भवति ० ।
     कोषअग्रलेखः भवति ० ।
     कोषचक्रशुद्धम् भवति ० ।
+    कोषदोषः भवति ० ।
 
     यदि क्लोगभारणम् समम् ० आदि
+        कोषदोषः भवति १ ।
         प्रत्यागमनम् ० ।
     इति
     कोषचक्रशुद्धम् भवति १ ।
@@ -233,8 +238,10 @@
     प्राप्तमानम्१ भवति ० ।
     प्राप्तमानम्२ भवति ० ।
     प्राप्तपृष्ठम् भवति ० ।
+    कोषदोषः भवति ० ।
 
     यदि क्लोगभारणम् समम् ० आदि
+        कोषदोषः भवति १ ।
         प्रत्यागमनम् ० ।
     इति
 

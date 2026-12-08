@@ -2,7 +2,42 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export YANTRA_STEPS=10000000
+export YANTRA_STEPS=100000000
+
+# Which engine serves the socket device:
+#   default                      yantra-run (the emulator)
+#   PRAVAHA_NATIVE_RUN=<path>    a sassembly-run that takes the socket flags
+#                                (--record-events LOG --listen ADDR, and --events LOG): no emulator at all
+NATIVE_RUN="${PRAVAHA_NATIVE_RUN:-}"
+live() {    # live <files dir or ""> <log> <port> <elf>
+    if [ -n "$NATIVE_RUN" ]; then
+        if [ -n "$1" ]; then YANTRA_FILES="$1" "$NATIVE_RUN" --record-events "$2" --listen "127.0.0.1:$3" "$4"
+        else "$NATIVE_RUN" --record-events "$2" --listen "127.0.0.1:$3" "$4"; fi
+    else
+        if [ -n "$1" ]; then yantra-run --files "$1" --record-events "$2" --listen "127.0.0.1:$3" "$4"
+        else yantra-run --record-events "$2" --listen "127.0.0.1:$3" "$4"; fi
+    fi
+}
+replay() {  # replay <files dir or ""> <log> <elf>
+    if [ -n "$NATIVE_RUN" ]; then
+        if [ -n "$1" ]; then YANTRA_FILES="$1" "$NATIVE_RUN" --events "$2" "$3"
+        else "$NATIVE_RUN" --events "$2" "$3"; fi
+    else
+        if [ -n "$1" ]; then yantra-run --files "$1" --events "$2" "$3"
+        else yantra-run --events "$2" "$3"; fi
+    fi
+}
+same_run() {  # same_run <live stderr file> <replay output>: same octets sent; under the emulator, same step count too
+    local sock steps
+    sock=$(grep -a "^socket: .*sent sha256" "$1")
+    printf '%s\n' "$2" | grep -a -qF "$sock"
+    if [ -z "$NATIVE_RUN" ]; then
+        steps=$(grep -a "^steps:" "$1")
+        printf '%s\n' "$2" | grep -a -qF "$steps"
+    fi
+}
+if [ -n "$NATIVE_RUN" ]; then ENGINE="native ($NATIVE_RUN)"; else ENGINE="yantra-run (emulator)"; fi
+echo "Socket engine: $ENGINE"
 
 # 1. Verify ELF64 headers
 for elf in build/pravaha_t1.elf build/pravaha_tcp.elf; do
@@ -12,89 +47,177 @@ for elf in build/pravaha_t1.elf build/pravaha_tcp.elf; do
         exit 1
     fi
 done
-echo "✓ Native Stage 1 7-module ELF64 headers verified (pravaha_t1.elf & pravaha_tcp.elf)"
+echo "✓ ELF64 headers verified (pravaha_t1.elf & pravaha_tcp.elf, built from src/ by sassembly-build)"
 
-TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v05_test.XXXXXX")
+TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v06_test.XXXXXX")
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-# 2. Native arm64 Event Loop, NIST FIPS 180-4 SHA-256 & 100-Case Adversarial Parser Fuzzer
+# 2. Event-loop demo, SHA-256 (FIPS 180-4 "abc" vector), HMAC-SHA256 (RFC 4231 test case 2) & parser fuzzer
 OUT1=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf 2>&1)
 echo "$OUT1" | grep -q "सत्रम्: 1 | कुलनिवेदनानि: 6 | 4/1/1 | सूक्ष्म:2 | काल:2"
 OUT_SHA=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf hash abc 2>&1)
 echo "$OUT_SHA" | grep -q "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+OUT_HMAC=$(sassembly-run build/pravaha_t1.elf hmac Jefe "what do ya want for nothing?" 2>&1)
+echo "$OUT_HMAC" | grep -q "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
 OUT_FUZZ=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf fuzz 2>&1)
 echo "$OUT_FUZZ" | grep -q "प्रहारपरीक्षा | कुलम् 100 | बाधिताः 25"
-echo "✓ Native arm64 Event Loop, NIST SHA-256 & 100-case Adversarial Parser Fuzzer (0 crashes, 25/25 traversals blocked) verified"
+echo "✓ Event-loop demo, SHA-256 & HMAC-SHA256 published test vectors, 100-case parser fuzzer (25/25 traversal paths refused) verified"
 
 wait_listen() {
     local err="$1"
-    for _ in $(seq 1 60); do
+    # up to 30 s: the first native run of an image translates it before it can bind
+    for _ in $(seq 1 600); do
         if grep -q "socket: listening" "$err" 2>/dev/null; then return 0; fi
         sleep 0.05
     done
-    echo "FAIL: server did not start listening" >&2
+    echo "FAIL: server did not start listening (is the port already in use?). Its stderr:" >&2
+    cat "$err" >&2 || true
     exit 1
 }
 
-# 3. Resilience Primitives over Live HTTP/1.1 Keep-Alive (Rate Limiter 429, Circuit Breaker 503, Constant-Time HMAC Auth 401/200)
-VALID_SIG=$(printf 'pravaha-v05' | openssl dgst -sha256 -hmac 'key' | awk '{print $NF}')
-yantra-run --files "$TEST_DIR" --record-events "$TEST_DIR/res.log" --listen 127.0.0.1:18301 build/pravaha_tcp.elf > "$TEST_DIR/res.out" 2> "$TEST_DIR/res.err" &
+# Everything the server sends on fd 3 until it closes the connection. Gives up after 10 s and says so:
+# on the native engine a client occasionally never sees the close after the server exits with request
+# octets still unread (seen intermittently in the 413 / 501 / 431 cases; never under the emulator).
+read_fd3() {
+    cat <&3 &
+    local cp=$!
+    ( sleep 10; kill "$cp" ) >/dev/null 2>&1 &
+    local wp=$!
+    local rc=0
+    wait "$cp" 2>/dev/null || rc=$?
+    # 143: the watchdog ended it. Any other failure is a reset after the response, which is a close.
+    if [ "$rc" = 143 ]; then
+        echo "⚠ the connection was not closed within 10 s of the response (checking what did arrive)" >&2
+    fi
+    kill "$wp" 2>/dev/null || true
+}
+
+# Status codes of every response, in order, as one line: "200 200 429 ..."
+codes() { printf '%s\n' "$1" | grep -a -o 'HTTP/1\.1 [0-9][0-9][0-9]' | awk '{printf "%s%s", sep, $2; sep=" "}'; }
+expect_codes() {
+    local got; got=$(codes "$1")
+    if [ "$got" != "$2" ]; then
+        echo "FAIL: $3" >&2; echo "  expected: $2" >&2; echo "  got:      $got" >&2
+        exit 1
+    fi
+}
+
+# Request signature, computed by Pravaha's own HMAC-SHA256 (checked above against RFC 4231):
+#   HMAC(key, "<METHOD> <target>" LF <X-Seq> LF <body>)
+SIGN_KEY='pravaha-test-key-0123456789'
+sign() { sassembly-run build/pravaha_t1.elf hmac "$SIGN_KEY" "$1" 2>/dev/null; }
+
+# 3. Rate limiter, circuit breaker and signed requests over one live keep-alive connection.
+#    The data dir holds the signing key but NO KoshaDB files, so /api/db/* is a failing upstream.
+printf '%s\n' "$SIGN_KEY" > "$TEST_DIR/प्रवाहकुञ्जी"
+SIG1=$(sign $'GET /api/signed\n1\n')
+SIG2=$(sign $'POST /api/signed?n=5\n2\nhello')
+SIG3=$(sign $'GET /api/signed\n3\n')
+live "$TEST_DIR" "$TEST_DIR/res.log" 18301 build/pravaha_tcp.elf > "$TEST_DIR/res.out" 2> "$TEST_DIR/res.err" &
 PID=$!
 wait_listen "$TEST_DIR/res.err"
+U='http://127.0.0.1:18301'
 RES_RESP=$(curl -si \
-    'http://127.0.0.1:18301/api/limited' \
-    'http://127.0.0.1:18301/api/limited' \
-    'http://127.0.0.1:18301/api/limited' \
-    'http://127.0.0.1:18301/api/limited' \
-    'http://127.0.0.1:18301/api/limited' \
-    'http://127.0.0.1:18301/api/cb/fail' \
-    'http://127.0.0.1:18301/api/cb/fail' \
-    'http://127.0.0.1:18301/api/cb/call' \
-    'http://127.0.0.1:18301/api/cb/reset' \
-    'http://127.0.0.1:18301/api/cb/call' \
-    'http://127.0.0.1:18301/api/signed' \
-    --next -H "X-Sig: ${VALID_SIG}" 'http://127.0.0.1:18301/api/signed')
+    "$U/api/limited" "$U/api/limited" "$U/api/limited" "$U/api/limited" "$U/api/limited" \
+    "$U/api/db/status" "$U/api/db/status" \
+    "$U/api/limited" \
+    "$U/api/db/row?id=102" "$U/api/db/status" "$U/api/db/status" \
+    "$U/api/cb/status" \
+    "$U/api/db/status" "$U/api/db/status" \
+    "$U/api/signed" \
+    --next -si -H "X-Sig: ${SIG1}" -H 'X-Seq: 1' "$U/api/signed" \
+    --next -si -H "X-Sig: ${SIG1}" -H 'X-Seq: 1' "$U/api/signed" \
+    --next -si -H "X-Sig: ${SIG2}" -H 'X-Seq: 2' -d 'hello' "$U/api/signed?n=5" \
+    --next -si -H "X-Sig: ${SIG2}" -H 'X-Seq: 4' -d 'hello' "$U/api/signed?n=5" \
+    --next -si -H "X-Sig: ${SIG3}" -H 'X-Seq: 3' "$U/api/signed?admin=1" \
+    --next -si -H "X-Sig: ${SIG3}" -H 'X-Seq: 3' -d 'tampered' "$U/api/signed" \
+    --next -si -H "X-Sig: ${SIG3}" -H 'X-Seq: 3' "$U/api/signed")
 wait "$PID"
-echo "$RES_RESP" | grep -q '{"rem":0}'
-echo "$RES_RESP" | grep -q 'HTTP/1.1 429 Too'
-echo "$RES_RESP" | grep -q '{"rate":429}'
-echo "$RES_RESP" | grep -q 'HTTP/1.1 503 Unav'
-echo "$RES_RESP" | grep -q '{"cb":503}'
-echo "$RES_RESP" | grep -q '{"cb":200}'
-echo "$RES_RESP" | grep -q '{"sig":401}'
-echo "$RES_RESP" | grep -q '{"sig":"ok"}'
-echo "✓ Live Keep-Alive Resilience verified (12 reqs: Rate Limiter 429, Circuit Breaker 503->200, HMAC-SHA256 Auth 401->200)"
+#  1-5   bucket of 4 drains, 5th is refused          200 200 200 200 429
+#  6-7   two catalog faults open the breaker         502 502
+#  8     8th request served: one token has returned  200
+#  9-11  breaker OPEN fast-fails three calls         503 503 503
+#  12    /api/cb/status reports state 1, faults 2    200
+#  13    HALF-OPEN trial reaches the disk, fails     502
+#  14    OPEN again                                  503
+#  15    no signature                                401
+#  16    valid signature, seq 1                      200
+#  17    same request replayed                       401
+#  18    valid POST with body, seq 2                 200
+#  19    seq changed, signature not                  401
+#  20    target changed, signature not               401
+#  21    method/body changed, signature not          401
+#  22    the untampered seq-3 request                200
+expect_codes "$RES_RESP" "200 200 200 200 429 502 502 200 503 503 503 200 502 503 401 200 401 200 401 401 401 200" \
+    "rate limiter / circuit breaker / signed-request sequence"
+echo "$RES_RESP" | grep -a -q '{"rate":429}'
+echo "$RES_RESP" | grep -a -q '{"db":502}'
+echo "$RES_RESP" | grep -a -q '{"cb":503}'
+echo "$RES_RESP" | grep -a -q '{"state":1,"faults":2}'
+echo "$RES_RESP" | grep -a -q '{"sig":401}'
+echo "$RES_RESP" | grep -a -q '{"sig":"ok"}'
+echo "✓ Live keep-alive session verified (22 reqs): bucket drains then refills, breaker opens/half-opens on real bridge faults, signed requests refuse replay and tampering"
 
-# 4. Deterministic Offline Replay of the 12-Request Resilience Keep-Alive Session!
-LIVE_STEPS=$(grep "^steps:" "$TEST_DIR/res.err")
-LIVE_SOCK=$(grep "^socket: .*sent sha256" "$TEST_DIR/res.err")
-REPLAY_OUT=$(yantra-run --files "$TEST_DIR" --events "$TEST_DIR/res.log" build/pravaha_tcp.elf 2>&1)
-echo "$REPLAY_OUT" | grep -qF "$LIVE_STEPS"
-echo "$REPLAY_OUT" | grep -qF "$LIVE_SOCK"
-echo "✓ Deterministic offline replay of 12-request session verified (identical steps & SHA-256)"
+# 3b. Without a key file the signed route is unavailable (no built-in default key)
+NOKEY_DIR="$TEST_DIR/nokey"; mkdir -p "$NOKEY_DIR"
+live "$NOKEY_DIR" "$TEST_DIR/nokey.log" 18304 build/pravaha_tcp.elf > "$TEST_DIR/nokey.out" 2> "$TEST_DIR/nokey.err" &
+PID4=$!
+wait_listen "$TEST_DIR/nokey.err"
+NOKEY_RESP=$(curl -si -H "X-Sig: ${SIG1}" -H 'X-Seq: 1' -H 'Connection: close' 'http://127.0.0.1:18304/api/signed')
+wait "$PID4"
+expect_codes "$NOKEY_RESP" "503" "signed route without a key file"
+echo "✓ Signed route answers 503 when no key file (प्रवाहकुञ्जी) is present"
 
-# 5. Full-Stack Sanskrit Integration: KoshaDB SSD Pages -> Zero-Copy Pravaha Bridge -> Live HTTP/1.1 curl!
-KOSHA_ELF="../kosha_db/build/kosha_t1.elf"
+# 4. Deterministic offline replay of the 22-request session
+REPLAY_OUT=$(replay "$TEST_DIR" "$TEST_DIR/res.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/res.err" "$REPLAY_OUT"
+echo "✓ Offline replay of the 22-request session verified (identical SHA-256 of sent octets; identical step count under the emulator)"
+
+# 5. KoshaDB integration: bridge reads real KoshaDB pages, and the breaker recovers when the DB appears.
+#    Needs a built KoshaDB (default ../kosha_db/build/kosha_t1.elf, override with KOSHA_ELF).
+#    Set PRAVAHA_REQUIRE_KOSHA=1 to make its absence a failure instead of a skip.
+KOSHA_ELF="${KOSHA_ELF:-../kosha_db/build/kosha_t1.elf}"
+KOSHA_SKIPPED=0
 if [ -f "$KOSHA_ELF" ]; then
-    DB_DIR="$TEST_DIR/shared_db"
-    mkdir -p "$DB_DIR"
-    YANTRA_FILES="$DB_DIR" sassembly-run "$KOSHA_ELF" >/dev/null 2>&1
+    DB_SEED="$TEST_DIR/db_seed"; DB_DIR="$TEST_DIR/shared_db"
+    mkdir -p "$DB_SEED" "$DB_DIR"
+    YANTRA_FILES="$DB_SEED" sassembly-run "$KOSHA_ELF" >/dev/null 2>&1
 
-    yantra-run --files "$DB_DIR" --record-events "$TEST_DIR/db.log" --listen 127.0.0.1:18302 build/pravaha_tcp.elf > "$TEST_DIR/db.out" 2> "$TEST_DIR/db.err" &
+    live "$DB_DIR" "$TEST_DIR/db.log" 18302 build/pravaha_tcp.elf > "$TEST_DIR/db.out" 2> "$TEST_DIR/db.err" &
     PID2=$!
     wait_listen "$TEST_DIR/db.err"
-    DB_RESP=$(curl -si \
-        'http://127.0.0.1:18302/api/db/status' \
-        'http://127.0.0.1:18302/api/db/row?id=102')
+    req() { printf 'GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\n%s\r\n' "$1" "${2:-}"; }
+    exec 3<>/dev/tcp/127.0.0.1/18302
+    # Phase 1: the DB dir is empty -> 2 faults open the breaker, 3 calls fast-fail
+    { req /api/db/status; req /api/db/status; req /api/db/status; req /api/db/status; req /api/db/status; } >&3
+    for _ in $(seq 1 60); do
+        if [ "$(grep -a -c 'स्थितिः' "$TEST_DIR/db.out" 2>/dev/null || true)" -ge 5 ]; then break; fi
+        sleep 0.05
+    done
+    # The upstream comes back: KoshaDB's files appear in the shared dir
+    cp "$DB_SEED"/* "$DB_DIR"/
+    # Phase 2: HALF-OPEN trial succeeds -> CLOSED
+    { req /api/db/status; req /api/cb/status; req '/api/db/row?id=102' $'Connection: close\r\n'; } >&3
+    DB_RESP=$(read_fd3)
+    exec 3<&- 3>&-
     wait "$PID2"
-    echo "$DB_RESP" | grep -q '{"rows":3,"sum":75500,"crc":1}'
-    echo "$DB_RESP" | grep -q '{"id":102,"val1":26500,"val2":1}'
-    echo "✓ FULL-STACK SANSKRIT INTEGRATION verified: KoshaDB CRC-32C SSD -> Zero-Copy Pravaha Bridge -> Live HTTP/1.1 curl!"
+    expect_codes "$DB_RESP" "502 502 503 503 503 200 200 200" "breaker recovery against a real KoshaDB"
+    echo "$DB_RESP" | grep -a -q '{"rows":3,"sum":75500,"crc":1}'
+    echo "$DB_RESP" | grep -a -q '{"state":0,"faults":0}'
+    echo "$DB_RESP" | grep -a -q '{"id":102,"val1":26500,"val2":1}'
+    echo "✓ KoshaDB integration verified: CRC-32C pages read through the bridge; breaker OPEN -> HALF-OPEN -> CLOSED once the DB appears"
+else
+    KOSHA_SKIPPED=1
+    if [ "${PRAVAHA_REQUIRE_KOSHA:-0}" = "1" ]; then
+        echo "FAIL: KoshaDB integration test required (PRAVAHA_REQUIRE_KOSHA=1) but $KOSHA_ELF was not found" >&2
+        exit 1
+    fi
+    echo "⚠ SKIPPED: KoshaDB integration test — $KOSHA_ELF not found (clone and build https://github.com/paramtatv/kosha next to this repo, or set KOSHA_ELF)"
 fi
 
-# 6. Enterprise Security Sandbox (403 traversal block), W3C Trace Context (X-Trace-Id) & Expanded Prometheus /metrics
+# 6. Request-target validation (403), W3C trace-id echo (X-Trace-Id) & /metrics counters
 TRACE_ID="4bf92f3577b34da6a3ce929d0e0e4736"
-yantra-run --files "$TEST_DIR" --record-events "$TEST_DIR/sec.log" --listen 127.0.0.1:18303 build/pravaha_tcp.elf > "$TEST_DIR/sec.out" 2> "$TEST_DIR/sec.err" &
+live "$TEST_DIR" "$TEST_DIR/sec.log" 18303 build/pravaha_tcp.elf > "$TEST_DIR/sec.out" 2> "$TEST_DIR/sec.err" &
 PID3=$!
 wait_listen "$TEST_DIR/sec.err"
 SEC_RESP=$(curl -si --path-as-is \
@@ -105,10 +228,139 @@ SEC_RESP=$(curl -si --path-as-is \
 wait "$PID3"
 echo "$SEC_RESP" | grep -q "X-Trace-Id: ${TRACE_ID}"
 echo "$SEC_RESP" | grep -q 'HTTP/1.1 403 Forbid'
-echo "$SEC_RESP" | grep -q '{"sandbox":403}'
+echo "$SEC_RESP" | grep -q '{"error":403}'
 echo "$SEC_RESP" | grep -q 'pravaha_blocked 2'
 echo "$SEC_RESP" | grep -q 'pravaha_traces 1'
-echo "✓ Enterprise Security Sandbox (2x 403 traversal blocks), W3C Trace Context (X-Trace-Id) & /metrics verified"
+echo "✓ Request-target validation (2x 403 for traversal paths), X-Trace-Id echo & /metrics counters verified"
+
+# 6b. The built-in server is an application on the framework: Devanagari and Latin names for the same
+#     routes, a streamed response (chunked; plain for HTTP/1.0; headers only for HEAD), 405, exact replay
+live "$TEST_DIR" "$TEST_DIR/fw.log" 18311 build/pravaha_tcp.elf > "$TEST_DIR/fw.out" 2> "$TEST_DIR/fw.err" &
+PID5=$!
+wait_listen "$TEST_DIR/fw.err"
+B='http://127.0.0.1:18311'
+FW_RESP=$(curl -si --raw "$B/स्वास्थ्यम्" \
+    --next -si --raw "$B/सेवा/फिबोनाची?सङ्ख्या=10" \
+    --next -si --raw "$B/api/fib?n=10" \
+    --next -si --raw "$B/api/stream" \
+    --next -si --raw -d abc "$B/सेवा/सारणम्" \
+    --next -si --raw -d hello "$B/api/hmac" \
+    --next -si --raw -H 'X-Auth: 108' "$B/api/secret" \
+    --next -si --raw "$B/api/secret" \
+    --next -si --raw "$B/api/hash" \
+    --next -sI --raw "$B/api/stream" \
+    --next -si --raw --http1.0 "$B/api/stream")
+wait "$PID5"
+expect_codes "$FW_RESP" "200 200 200 200 200 200 200 401 405 200 200" "built-in server on the framework"
+echo "$FW_RESP" | grep -a -q '{"स्थितिः":"कुशलम्"}'
+echo "$FW_RESP" | grep -a -q '{"सङ्ख्या":10,"फिबोनाची":55}'
+echo "$FW_RESP" | grep -a -q '{"n":10,"fib":55}'
+echo "$FW_RESP" | grep -a -q '{"सारः":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}'
+echo "$FW_RESP" | grep -a -q '{"hmac":"9307b3b915efb5171ff14d8cb55fbcc798c6c0ef1456d66ded1a6aa723a58b7b"}'
+echo "$FW_RESP" | grep -a -q '{"auth":"ok","token":108}'
+echo "$FW_RESP" | grep -a -q '{"error":"unauth"}'
+echo "$FW_RESP" | grep -a -q '{"error":405}'
+# chunked for the HTTP/1.1 GET and HEAD; two 11-octet chunks and the end mark; one plain body for HTTP/1.0
+[ "$(echo "$FW_RESP" | grep -a -c 'Transfer-Encoding: chunked')" = 2 ]
+[ "$(echo "$FW_RESP" | tr -d '\r' | grep -a -c '^b$')" = 2 ]
+[ "$(echo "$FW_RESP" | tr -d '\r' | grep -a -c '^0$')" = 1 ]
+echo "$FW_RESP" | grep -a -q '^{"chunk":1}{"chunk":2}$'
+FW_REPLAY=$(replay "$TEST_DIR" "$TEST_DIR/fw.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/fw.err" "$FW_REPLAY"
+echo "✓ Built-in server on the framework verified (11 reqs): both scripts, SHA-256/HMAC routes, streamed response (chunked, HTTP/1.0, HEAD), 405, exact replay"
+
+# 7. Framework (प्रवाहसेवा): the example application examples/namaste.t1, in both scripts
+serve_app() {  # serve_app <port> <tag>: start build/namaste.elf and wait until it listens
+    live "" "$TEST_DIR/$2.log" "$1" build/namaste.elf > "$TEST_DIR/$2.out" 2> "$TEST_DIR/$2.err" &
+    APP_PID=$!
+    wait_listen "$TEST_DIR/$2.err"
+}
+A='http://127.0.0.1:18305'
+serve_app 18305 app
+APP_RESP=$(curl -si "$A/" \
+    --next -si "$A/namaste" \
+    --next -si "$A/नमस्ते" \
+    --next -si "$A/gananaa/vargah?sankhyaa=12" \
+    --next -si "$A/गणना/वर्गः?सङ्ख्या=9" \
+    --next -si -d 40 "$A/gananaa/yogah" \
+    --next -si -d 2 "$A/गणना/योगः" \
+    --next -si "$A/suuchii" \
+    --next -si "$A/सूची/" \
+    --next -si "$A/nope" \
+    --next -si -X DELETE "$A/namaste" \
+    --next -si --path-as-is "$A/a/../b" \
+    --next -si -H 'Connection: close' "$A/gananaa/vargah?sankhyaa=99999999")
+wait "$APP_PID"
+expect_codes "$APP_RESP" "200 200 200 200 200 201 201 200 200 404 405 403 400" "framework example application"
+echo "$APP_RESP" | grep -a -q '{"sandeshah":"नमस्ते विश्व"}'
+echo "$APP_RESP" | grep -a -q '{"सन्देशः":"नमस्ते विश्व"}'
+echo "$APP_RESP" | grep -a -q '{"sankhyaa":12,"vargah":144}'
+echo "$APP_RESP" | grep -a -q '{"सङ्ख्या":9,"वर्गः":81}'
+echo "$APP_RESP" | grep -a -q '{"kula_yogah":40}'
+echo "$APP_RESP" | grep -a -q '{"कुल योगः":42}'
+echo "$APP_RESP" | grep -a -q '{"फलानि":\["आम्रम्","कदली",108,true\]}'
+echo "$APP_RESP" | grep -a -q '{"doshah":405}'
+APP_REPLAY=$(replay "" "$TEST_DIR/app.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/app.err" "$APP_REPLAY"
+echo "✓ Framework app verified (13 reqs): Devanagari and Latin routes, query, body, JSON lists, 404/405/403/400, exact replay"
+
+# 7b. Framing: pipelined requests, and the three refusals that end a connection
+raw_session() {  # raw_session <port> <tag> <request octets>: prints everything the server sent
+    serve_app "$1" "$2"
+    exec 3<>"/dev/tcp/127.0.0.1/$1"
+    printf '%s' "$3" >&3
+    read_fd3
+    exec 3<&- 3>&-
+    wait "$APP_PID"
+}
+PIPE_RESP=$(raw_session 18306 pipe $'GET /namaste HTTP/1.1\r\nHost: x\r\n\r\nPOST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n41GET /suuchii HTTP/1.0\r\n\r\n')
+expect_codes "$PIPE_RESP" "200 201 200" "three pipelined requests (the last one HTTP/1.0)"
+echo "$PIPE_RESP" | grep -a -q '{"kula_yogah":41}'
+BIG_RESP=$(raw_session 18307 big $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 70000\r\n\r\n')
+expect_codes "$BIG_RESP" "413" "request body over the limit"
+CHUNK_RESP=$(raw_session 18308 chunk $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: gzip\r\n\r\n')
+expect_codes "$CHUNK_RESP" "501" "a transfer coding other than chunked"
+LONG_HDR=$(printf 'a%.0s' $(seq 1 9000))
+HDR_RESP=$(raw_session 18309 hdr "GET /namaste HTTP/1.1"$'\r\n'"X-Long: ${LONG_HDR}"$'\r\n\r\n')
+expect_codes "$HDR_RESP" "431" "header block over the limit"
+echo "✓ Framework framing verified: pipelining, HTTP/1.0 close, 413 body limit, 501 unknown transfer coding, 431 header limit"
+
+# 7c. Path parameters (in either script, with values in either script), chunked request bodies, Expect: 100-continue
+P='http://127.0.0.1:18312'
+serve_app 18312 par
+PAR_RESP=$(curl -si "$P/janah/राम" \
+    --next -si "$P/जनः/sita%20devi" \
+    --next -si "$P/gunanam/6/7" \
+    --next -si "$P/गुणनम्/6/x" \
+    --next -si "$P/janah/" \
+    --next -si "$P/janah/a/b" \
+    --next -si -X POST "$P/janah/x" \
+    --next -si -H 'Transfer-Encoding: chunked' -d 40 "$P/gananaa/yogah" \
+    --next -si -H 'Expect: 100-continue' -H 'Connection: close' -d 2 "$P/gananaa/yogah")
+wait "$APP_PID"
+expect_codes "$PAR_RESP" "200 200 200 400 404 404 405 201 100 201" "path parameters, chunked upload, Expect"
+echo "$PAR_RESP" | grep -a -q '{"naama":"राम"}'
+echo "$PAR_RESP" | grep -a -q '{"नाम":"sita devi"}'
+echo "$PAR_RESP" | grep -a -q '{"phalam":42}'
+echo "$PAR_RESP" | grep -a -q '{"kula_yogah":40}'
+echo "$PAR_RESP" | grep -a -q '{"kula_yogah":42}'
+PAR_REPLAY=$(replay "" "$TEST_DIR/par.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/par.err" "$PAR_REPLAY"
+# a chunked body in three chunks with an extension and a trailer, then a pipelined request
+CK_RESP=$(raw_session 18313 ck $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n1;x=y\r\n4\r\n1\r\n0\r\n0\r\nX-T: 1\r\n\r\nGET /suuchii HTTP/1.0\r\n\r\n')
+expect_codes "$CK_RESP" "201 200" "chunked body with extension and trailer, then a pipelined request"
+echo "$CK_RESP" | grep -a -q '{"kula_yogah":40}'
+CKL_RESP=$(raw_session 18314 ckl $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n')
+expect_codes "$CKL_RESP" "400" "Transfer-Encoding together with Content-Length"
+CKB_RESP=$(raw_session 18315 ckb $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n')
+expect_codes "$CKB_RESP" "400" "a chunk size that is not hexadecimal"
+CKH_RESP=$(raw_session 18316 ckh $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n20000\r\n')
+expect_codes "$CKH_RESP" "413" "a chunk past the body limit"
+echo "✓ Path parameters, chunked request bodies (extension, trailer, pipelining, 400 / 413 refusals) and Expect: 100-continue verified"
 
 echo ""
-echo "ALL PRAVAHA v0.6 ENTERPRISE SECURITY + FUZZING + OTEL + FULL-STACK TESTS PASSED!"
+if [ "$KOSHA_SKIPPED" = "1" ]; then
+    echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"
+else
+    echo "ALL PRAVAHA v0.6 TESTS PASSED"
+fi

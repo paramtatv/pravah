@@ -1,80 +1,271 @@
-# प्रवाह (Pravaha) v0.6 — An Enterprise-Hardened Node.js Alternative, Live HTTP/1.1 Keep-Alive Runtime & Zero-Copy KoshaDB Bridge Built 100% in Sanskrit (Sassembly `v1.2.1`)
+# प्रवाह (Pravaha) v0.6 — a server runtime and application framework written in Sanskrit (Sassembly `v1.2.1`)
 
-**प्रवाह (`Pravaha`)** is a **100% pure Sassembly** asynchronous backend runtime, **live HTTP/1.1 Keep-Alive TCP server**, **zero-dependency FIPS crypto & resilience stack**, **zero-copy [KoshaDB](https://github.com/paramtatv/kosha) bridge**, and **security-hardened, fuzz-tested web engine** — **zero Python, zero V8, zero OpenSSL, zero `node_modules`**.
+**प्रवाह (`Pravaha`)** is a small HTTP/1.1 keep-alive server and CLI written entirely in **[Sassembly](https://github.com/paramtatv/sassembly)** `.t1`, a programming language whose keywords and identifiers are Sanskrit. It exists to show what the language stack can do: a hand-written RFC 9112 request parser, SHA-256 and HMAC-SHA256, a file bridge to **[KoshaDB](https://github.com/paramtatv/kosha)**, and a recorded session that replays exactly.
 
-With **v0.6**, Pravaha reaches the **Enterprise Security, Observability, Fuzzing & Load-Test Certification (`उद्यम-सुरक्षा`)** milestone across **7 modular pure `.t1` components** (`2,946` total lines compiled natively on **[Sassembly `v1.2.1`](https://github.com/paramtatv/sassembly)**):
-1. **Security Sandbox Guard (`src/sandbox.t1`):** Blocks raw & URL-encoded path traversal (`..`, `%2e%2e`), embedded NUL bytes (`%00`), backslashes, control characters, and oversized paths **before routing** — returning **`403 Forbidden` (`{"sandbox":403}`)** and incrementing `pravaha_blocked`.
-2. **W3C Distributed Trace Context & Expanded Prometheus `/metrics` (`src/otel.t1`):** Parses incoming W3C `traceparent: 00-<32hex>-<16hex>-01` headers, propagates **`X-Trace-Id: <32hex>`** on responses, and exposes live Prometheus counters (`pravaha_requests_total`, `pravaha_blocked`, `pravaha_traces`).
-3. **Built-In 100-Case Adversarial HTTP Parser Fuzzer (`make cli ARGS="fuzz"`):** Mutates and blasts 100 adversarial/malformed HTTP/1.1 payloads (truncated lines, NULs, garbage verbs, 25 injected path-traversal attacks) through the parser on native Apple Silicon arm64 — verified **0 crashes, 0 OOB refusals, 25/25 traversals blocked in `3.5 ms`**!
-4. **Sustained 50-Request Live Keep-Alive Load Benchmark:** Serves **50 sequential HTTP/1.1 requests over ONE live persistent TCP socket in `0.18 s` (`3.6 ms/req`, `~278 req/s`)** with full deterministic event recording!
-5. **Full v0.5 Core Preserved:** Zero-copy KoshaDB CRC-32C/MVCC bridge (`/api/db/status`, `/api/db/row?id=102`), Token-Bucket Rate Limiter (`429`), Circuit Breaker (`503`), Constant-Time HMAC-SHA256 Auth (`X-Sig:`), NIST-verified FIPS 180-4 SHA-256 & RFC 2104 HMAC-SHA256, `POST` + `Content-Length`, `Transfer-Encoding: chunked`, and bit-exact offline deterministic session replay.
+The goal is a real counterpart to Node.js: a runtime you write server applications against, in Sanskrit. It is not there yet. Today you can write your own application with the framework below, and it serves one client at a time, because that is what the Sassembly runtime's socket device allows. [What Pravaha is not yet](#what-pravaha-is-not-yet) lists the limits and [the roadmap](#roadmap) lists what removes them.
 
 ---
 
-## Node.js / Express Architecture → Pravaha v0.6 Mapping
+## Write your own application
 
-| Node.js / Express Concept | Pravaha v0.6 (Sanskrit `.t1`) | Module |
-|---|---|---|
-| **WAF / Path-Traversal Sandbox & Fuzzer** | `सुरक्षाकवचम्` (`मार्गसुरक्षा`) + `fuzz` CLI | `403` traversal/NUL guard + 100-case adversarial fuzzer (`src/sandbox.t1`, `src/pravaha.t1`) |
-| **OpenTelemetry W3C Trace Context & Prometheus** | `निरीक्षणम्` (`चिह्नग्रहणम्`, `स्थितिअभिलेखः`) | `traceparent` → `X-Trace-Id` + expanded `/metrics` (`src/otel.t1`) |
-| **Zero-Copy DB Pool / Direct KoshaDB IPC** | `कोषसेतुः` (`कोषस्थितिपठनम्`, `कोषपङ्क्तिअन्वेषणम्`) | Direct CRC-32C + MVCC read of KoshaDB SSD pages (`src/kosha_bridge.t1`) |
-| **Rate Limiter + Circuit Breaker + Signed Auth** | `रक्षकः` (`वेगपरीक्षा`, `परिपथदोषः`, `हस्ताक्षरपरीक्षा`) | `429` Token Bucket, `503` Circuit Breaker, Constant-Time HMAC Auth (`src/resilience.t1`) |
-| **`node:crypto` + HTTP/1.1 Keep-Alive + Event Loop** | `गूढलेखः` + `संवाहकः` + `प्रवाहजालम्` + `घटनाचक्रम्` | FIPS SHA-256/HMAC, Keep-Alive, Chunked, Replay (`src/sha256.t1`, `src/http11.t1`, `src/pravaha*.t1`) |
+An application is one `.t1` module. It names its routes, then pulls requests one at a time and answers each. This is the whole of a working server:
 
----
+```
+मण्डलम् नमस्तेसेवा ॥
+आयातः प्रवाहसेवा ।
 
-## Performance Comparison: Pravaha v0.6 (7-Module Native arm64) vs. Node.js (`v26.9.0`)
+सार्वजनिक वृत्तिः मुख्यम् ददाति न६४ आदि
+    चरः अ ॱॱ न६४ भवति ० ।
+    अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य १ ऽ उक्तम् नमस्ते इति समाप्तम् ।
+    अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २ ऽ उक्तम् गणना वर्गः इति समाप्तम् ।
 
-Measured head-to-head via `make bench` on **Apple M5 Max (Darwin arm64)**:
-
-| Metric | प्रवाह (`Pravaha` v0.6 Native arm64 — **Measured**) | Node.js `v26.9.0` (**Measured, Same Host**) |
-|---|---|---|
-| **Source / ELF64 / Native Binary** | **`2,805` lines (7 `.t1` modules) → `74.6 KB` ELF64 → `1.5 MB` Mach-O** (`62.7 KB` TCP ELF64) | **`73 MB`** Homebrew install (`V8` + `libuv` + OpenSSL) |
-| **Cold OS Process + Event Loop + SSD Write** | **`4.0 ms`** avg (`0.08 s` / 20 runs, direct `image.native`) | **`82.0 ms`** avg (`1.64 s` / 20 runs — **`20.5×`** faster) |
-| **Cold OS Process + 100-Case Adversarial Fuzz Run** | **`3.5 ms`** avg (`0.07 s` / 20 runs = `2,000` payloads / `70 ms`) | — |
-| **Sustained 50-Req Live Keep-Alive TCP Burst** | **`0.18 s`** (`3.6 ms/req`, `~278 req/s`, step-counted + recorded) | — |
-| **Full OS Process Peak RSS** | **`2.44 MB`** (`1.63 MB` peak footprint) | **`42.44 MB`** (`13.42 MB` peak footprint — **`17.4×`** less RAM) |
-| **From-Source Full Runtime Build** | **`0.70 s`** (native Stage 1 `sassembly-build`) | `~15–45 minutes` (C++ V8 + libuv + OpenSSL build) |
-| **Dependency Tree (`node_modules`)** | **`0` packages** (zero supply-chain surface) | Typically `100–1,500+` transitive npm packages |
-
-### Reproducing All Verification Suites, Fuzzer & Benchmarks
-```bash
-make test   # Verifies 100-case fuzzer, 12-req resilience + replay, KoshaDB bridge, 403 sandbox & W3C X-Trace-Id!
-make bench  # Benchmarks native arm64 cold start, SHA-256, 100-case fuzz, 50-req Keep-Alive TCP & Node.js v26.9.0
+    यावत् प्रवाहसेवाॱप्रतीक्षा समम् १ आदि
+        यदि प्रवाहसेवाॱप्राप्तमार्गः समम् १ आदि
+            अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+            अ भवति प्रवाहसेवाॱपाठयुग्मम् आरभ्य उक्तम् सन्देशः इति ऽ उक्तम् नमस्ते विश्व इति समाप्तम् ।
+            अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+        इति
+        यदि प्रवाहसेवाॱप्राप्तमार्गः समम् २ आदि
+            चरः न ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नाङ्कः आरभ्य उक्तम् सङ्ख्या इति ऽ ० समाप्तम् ।
+            अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+            अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् वर्गः इति ऽ आरभ्य न गुणनम् न समाप्तम् समाप्तम् ।
+            अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+        इति
+        अ भवति प्रवाहसेवाॱप्रेषणम् ।
+    इति
+    प्रत्यागमनम् ० ।
+इति
 ```
 
-### Architectural Scope & Fairness Note
-- **Wrapper vs. Direct Binary Timing:** `sassembly-run` adds ~`80 ms` POSIX shell `shasum` cache-lookup overhead; `3.5–4.0 ms` measures direct cold execution of `image.native`.
-- **Current v0.6 Scope:** Pravaha v0.6 verifies W3C Trace Context, `403` sandbox traversal blocking, 100-case adversarial parser fuzzing, 50-request sustained Keep-Alive TCP bursts, zero-copy KoshaDB integration, Rate Limiting, Circuit Breaking, and deterministic replay — remaining gaps before `v1.0 Enterprise GA` are concurrent multi-client OS socket reactors (`kqueue`/`io_uring`), multi-core `SO_REUSEPORT` workers, TLS 1.3, and HTTP/2 (tracking native Sassembly OS networking).
+```bash
+make app APP=examples/namaste.t1 PORT=8080     # build the app with the framework and serve it
+```
+
+```
+$ curl 'http://127.0.0.1:8080/नमस्ते'
+{"सन्देशः":"नमस्ते विश्व"}
+$ curl 'http://127.0.0.1:8080/namaste'
+{"sandeshah":"नमस्ते विश्व"}
+$ curl 'http://127.0.0.1:8080/gananaa/vargah?sankhyaa=12'
+{"vargah":144}
+```
+
+### Two scripts, one name
+
+Sassembly source is Devanagari, so route names, query names and JSON keys are written in Devanagari. Each name also has one fixed ASCII spelling, the Pravaha Latin form, produced by `src/lipi.t1`:
+
+- A route is matched in both spellings for every request, so a Latin path can carry a Devanagari parameter value (`/janah/राम`) and the other way round. JSON keys follow the spelling of the route that matched.
+- A route answers at both spellings: `उक्तम् गणना वर्गः इति` is `/गणना/वर्गः` and `/gananaa/vargah`. A space in the name separates path segments.
+- A query parameter is matched in either spelling: `?सङ्ख्या=12` or `?sankhyaa=12`.
+- JSON keys written with `कुञ्जी` follow the script of the request path. Text values are sent as written.
+
+The Latin form is lossy by design (ट and त both give `t`, श and ष both give `sh`, long vowels double: आ is `aa`). Two different Devanagari names can share a Latin form; the first one registered wins. The Devanagari form is the exact one.
+
+### The API (`प्रवाहसेवा`, `src/seva.t1`)
+
+| Purpose | Call |
+|---|---|
+| Register a route | `पठनमार्गः` (GET), `लेखनमार्गः` (POST), `स्थापनमार्गः` (PUT), `लोपमार्गः` (DELETE): number, name. `मूलमार्गः`: number, for `GET /` |
+| A path parameter | a digit `१`..`९` as a segment of the route name: `उक्तम् जनः १ इति` answers `/जनः/<anything>` and `/janah/<anything>`. Read it with `मार्गाङ्गाङ्कः` (number), `मार्गाङ्गमानम्` (JSON text), `मार्गाङ्गदैर्घ्यम्`, `मार्गाङ्गवर्णः` |
+| Next request | `प्रतीक्षा` returns `१` when a request is ready, `०` when the connection has ended |
+| Which route | `प्राप्तमार्गः` (the number you registered, `०` if none), `विधिः`, `प्राप्तलिपिः` |
+| A Latin name of your own | `लातिननाम` name, Latin form: `स्वास्थ्यम्` answers as `health` in place of its transliteration. Declare before the routes that use the name |
+| Query | `प्रश्नाङ्कः` name, default → number. `प्रश्नपाठः` name, buffer → decoded text length |
+| Request headers | `शीर्षान्वेषणम्`, `शीर्षाङ्कः` (the header name is ASCII, packed eight octets per word) |
+| The raw request | `निवेदनवर्णः` position; the target is `लक्ष्यआरम्भः` to `लक्ष्यअन्तः` |
+| Body | `देहदैर्घ्यम्`, `देहवर्णः` index, `देहाङ्कः` |
+| JSON | `वस्तुआरम्भः` / `वस्तुअन्तः` `{}`, `सूचीआरम्भः` / `सूचीअन्तः` `[]`, `कुञ्जी`, `पाठमानम्`, `अङ्कमानम्`, `सत्यमानम्`, `पाठयुग्मम्`, `अङ्कयुग्मम्`; `नाममानम्` (a name as a value, in the script of the request) and `शब्दमानम्` (a short ASCII value). Commas and string escaping are handled for you |
+| Raw output | `वर्णलेखः`, `पाठलेखः`, `अङ्कलेखः`, `शब्दलेखः` (packed ASCII); set `पाठप्रकारः` to `१` for `text/plain` |
+| Status | assign `स्थितिः` (default `200`) |
+| Response headers | `उत्तरशीर्षारम्भः` name, then `उत्तरशीर्षवर्णः` / `उत्तरशीर्षाङ्कः` / `उत्तरशीर्षखण्डः` for the value, then `उत्तरशीर्षान्तः`. Octets outside 32..126 are dropped from a value |
+| Streamed response | `स्रावणम्` sends what is written so far and keeps the response open: chunked for HTTP/1.1, plain and then closed for HTTP/1.0 |
+| Send | `प्रेषणम्` |
+| Offline input | `निवेशः` buffer, length, echo: feed a connection's octets from memory, with no socket. For tests, fuzzing and command-line tools |
+
+What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method, `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over 65,536 octets, `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
+
+What it does not do yet: request bodies over the limit, wildcard routes, compression, and anything that needs the runtime changes in the roadmap.
 
 ---
 
-## Quickstart (Sassembly `v1.2.1` Native)
+## What is in the repository
+
+The framework is two modules (`src/lipi.t1`, `src/seva.t1`, 2,290 lines). Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 412 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+
+| Module (मण्डलम्) | File | What it does |
+|---|---|---|
+| `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
+| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, JSON, responses |
+| `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
+| `कोषसेतुः` | `src/kosha_bridge.t1` | Reads KoshaDB page files from a shared directory, checks CRC-32C and row visibility |
+| `रक्षकः` | `src/resilience.t1` | Token bucket, circuit breaker, signed-request check |
+| `निरीक्षणम्` | `src/otel.t1` | Counters for `/metrics` |
+| `सेवकः` | `src/sevaka.t1` | The built-in server: an application on the framework that uses the four modules above |
+| `प्रवाहः` | `src/pravaha.t1` | CLI and an event-loop demo (microtasks, timers, queued requests) |
+| `प्रवाहजालम्` | `src/pravaha_tcp.t1` | Entry point of the built-in server: the request loop and one log line per request |
+
+The built-in server's routes. Each is written once, in Devanagari, in `src/sevaka.t1`, with a declared Latin form:
+
+| Route | Latin form | Behaviour |
+|---|---|---|
+| `GET /` | `/` | Name and version |
+| `GET /स्वास्थ्यम्` | `/health` | Liveness |
+| `GET /सेवा/फिबोनाची?सङ्ख्या=N` | `/api/fib?n=N` | Fibonacci, `N` capped at 90 |
+| `GET /सेवा/रहस्यम्` | `/api/secret` | `200` only with header `X-Auth: 108`. It shows a header check; it is not authentication |
+| `POST /सेवा/सारणम्` | `/api/hash` | SHA-256 of the request body |
+| `POST /सेवा/प्रमाणम्` | `/api/hmac` | HMAC-SHA256 of the request body under the fixed key `key` |
+| `GET /सेवा/धारा` | `/api/stream` | A streamed response in two pieces |
+| `GET /मापनानि` | `/metrics` | Counters in Prometheus text format (metric names are ASCII in both scripts) |
+| `GET /सेवा/कोषः/स्थितिः` | `/api/db/status` | KoshaDB summary, behind the circuit breaker |
+| `GET /सेवा/कोषः/पङ्क्तिः?क्रमाङ्कः=N` | `/api/db/row?id=N` | One KoshaDB row, behind the circuit breaker |
+| `GET /सेवा/परिपथः/स्थितिः` | `/api/cb/status` | Circuit breaker state (read-only) |
+| `GET /सेवा/सीमितम्` | `/api/limited` | Behind the token bucket |
+| `GET`, `POST /सेवा/हस्ताक्षरितम्` | `/api/signed` | Signed-request check |
+
+```
+$ curl 'http://127.0.0.1:8080/api/fib?n=10'
+{"n":10,"fib":55}
+$ curl 'http://127.0.0.1:8080/सेवा/फिबोनाची?सङ्ख्या=10'
+{"सङ्ख्या":10,"फिबोनाची":55}
+```
+
+The Latin forms are the paths and JSON keys of earlier versions, so existing clients keep working. Three things changed for them: a route now answers only its own method (`GET /api/hash` is `405`), and the bodies of the framework's own refusals are `{"error":403}` (was `{"sandbox":403}`) and `{"error":404}` (was `{"error":"not_found"}`).
+
+---
+
+## How the three `रक्षकः` mechanisms work
+
+**Token bucket (`वेगनियन्त्रकः`, `/api/limited`).** The bucket holds 4 tokens. Each request to `/api/limited` takes one; an empty bucket answers `429`. One token returns for every 8 requests the server handles on any route. The refill runs on a request counter because a program under `yantra-run --listen` has no wall clock: each wait delivers socket octets and nothing else. So this limits `/api/limited` to a share of traffic. It is not a requests-per-second limiter.
+
+**Circuit breaker (`परिपथरक्षकः`, `/api/db/*`).** The breaker wraps the KoshaDB bridge. A fault is a catalog file (`कोषसूची`) that is missing, too short or fails its CRC-32C; the route answers `502`. A row that does not exist is not a fault. After 2 consecutive faults the breaker opens and the next 3 calls answer `503` without touching the disk. The call after that is a trial: if the read succeeds the breaker closes, otherwise it opens again. The wait is counted in calls, for the same no-clock reason as above.
+
+**Signed requests (`हस्ताक्षरपरीक्षा`, `/api/signed`).** The client sends two headers:
+
+```
+X-Seq: <decimal sequence number>
+X-Sig: <64 lowercase hex> = HMAC-SHA256(key, "<METHOD> <request-target>" LF <X-Seq> LF <body>)
+```
+
+- The key is the content of the file `प्रवाहकुञ्जी` in the data directory, 16 to 128 octets, trailing newline ignored. There is no built-in key: without the file the route answers `503`.
+- The signature covers the method, the full request target including the query, the sequence number and the body. Changing any of them gives `401`.
+- `X-Seq` must be greater than the last accepted value, so a captured request cannot be replayed within a server run. The counter is in memory and starts at 0 on each run.
+- The 64-octet comparison has no early exit.
+
+Other headers are not signed, and there is one key for all clients.
+
+---
+
+## What Pravaha is not yet
+
+- **Not yet a Node.js counterpart.** One TCP client per run, loopback only. `yantra-run --listen` accepts a single connection; the server handles that client's requests one after another and exits when the connection closes. There are no concurrent clients, no TLS and no HTTP/2.
+- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs under the `yantra-run` emulator by default. It also runs natively, with no emulator, when `sassembly-run` accepts the socket flags (`NATIVE=1`, see [Building and testing](#building-and-testing)); the released `v1.2.1` package's `sassembly-run` does not accept them yet. One native defect is known: after the server refuses a request it has not read to the end (`413`, `431`, `501`), the client sometimes never sees the connection close, though the response arrives whole. The emulator does not show it.
+- **Not FIPS validated.** `गूढलेखः` implements the FIPS 180-4 SHA-256 algorithm and passes its published test vectors. It has not been through FIPS 140 validation and has had no side-channel review.
+- **Not a file-system sandbox.** The framework refuses request paths that contain `..` (also percent-encoded), a backslash or a control octet with `403`. The server serves no files, so today this is input validation with nothing behind it to protect. It checks the path only, not headers or the query.
+- **Not load tested.** See the measurements below.
+- **Bounded by an instruction budget.** The server halts after `YANTRA_STEPS` instructions (`make serve` and `make app` set `STEPS=1000000000`).
+- **No job manager.** Pravaha has none.
+
+---
+
+## Measurements
+
+From `make bench` on one Apple M5 Max (Darwin arm64). These are single runs, not a benchmark study.
+
+| What was measured | Pravaha v0.6 | Node.js `v26.9.0`, same host |
+|---|---|---|
+| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.06 s` total, about `3 ms` each | `1.60 s` total, about `80 ms` each |
+| Peak resident memory of that process | `2.5 MB` | `44.4 MB` |
+| Cold process start + 100-case fuzz of the framework, 20 runs | `0.08 s` total | not measured |
+| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.21 s` | not measured |
+| Compile 8 modules to an ELF | `1.02 s` | not applicable |
+| Sizes | `106.5 KB` ELF, `91.8 KB` server ELF, `2.1 MB` translated host image | — |
+
+How to read this:
+
+- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 2.1 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
+- The 50-request figure is one sequential client talking to an emulated server. It is a smoke test that keep-alive works, not a throughput number.
+- The Pravaha start-up figure runs the cached translated image directly. Going through the `sassembly-run` wrapper is slower, because the wrapper hashes the ELF to find the cached image on every run.
+
+---
+
+## Building and testing
+
+Nothing under `build/` is committed. Every ELF is built from `src/`.
+
+You need:
+
+- **Sassembly `v1.2.1`** native package (`sassembly-build`, `sassembly-run`) from the [Sassembly releases](https://github.com/paramtatv/sassembly/releases).
+- **`yantra-run`** with the `--listen` socket device, for the TCP server and its tests. The `v1.2.1` native package does not include it; build it from the Sassembly `v1.1.0` source (`crates/yantra`). It is not needed for the native route below.
+- **`bash`, `curl`, `xxd`** for the tests. The tests do not use `openssl`: signatures are computed by Pravaha's own `hmac` command, which the suite first checks against the RFC 4231 test vector.
+- Optional: a built **KoshaDB** at `../kosha_db` (or `KOSHA_ELF=path`) for the integration test. Without it that test prints `SKIPPED` and the summary line says so. `PRAVAHA_REQUIRE_KOSHA=1` turns the skip into a failure.
 
 ```bash
-make build                                # Compile pravaha_t1.elf (7 modules) & pravaha_tcp.elf (Keep-Alive TCP)
-make cli ARGS="fuzz"                      # Run 100-case adversarial HTTP/1.1 parser fuzzer natively on arm64
-make cli ARGS="hash abc"                  # Native arm64 FIPS 180-4 SHA-256
-make serve PORT=8080 DATA_DIR=../kosha_db/data
+make build                         # CLI, built-in demo server and the example application
+make app APP=examples/namaste.t1   # build and serve an application of your own
+make test                          # full suite
+make bench                         # the measurements above
+
+make cli ARGS="hash abc"           # SHA-256
+make cli ARGS="hmac mykey hello"   # HMAC-SHA256
+make cli ARGS="fib 20"             # {"n":20,"fib":6765}
+make cli ARGS="fuzz"               # 100 generated connections through the framework, offline
+
+mkdir -p data && printf 'a-secret-of-16+-octets' > data/प्रवाहकुञ्जी
+make serve PORT=8080               # one client, then the server exits
+make serve PORT=8080 NATIVE=1      # the same, translated to host code: no emulator
 curl -si -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" http://127.0.0.1:8080/health
-make test && make bench                   # Run full enterprise verification suite & benchmark
+make replay                        # re-run the recorded session offline
 ```
+
+**The native route.** `NATIVE=1` (for `make serve`, `make replay`, `make app`) and `PRAVAHA_NATIVE_RUN=<path to sassembly-run> make test` serve and replay through `sassembly-run --record-events LOG --listen 127.0.0.1:PORT` and `sassembly-run --events LOG`. The native runtime inside the `v1.2.1` package already implements the socket device; its `sassembly-run` wrapper refuses the flags. A wrapper that passes them through is a proposed change to Sassembly (`tools/release-native/sassembly-run`), not yet released; set `SASSEMBLY_RUN=<path>` to use one. The full suite passes on both engines. Natively the replay check compares the SHA-256 of the octets sent; the step-count check applies to the emulator only. The native socket is not faster than the emulator today: 5,000 sequential keep-alive requests took 3.97 s natively and 2.48 s emulated.
+
+What `make test` checks:
+
+1. SHA-256 and HMAC-SHA256 against published vectors; the fuzzer run (100 generated requests, of which the 25 traversal paths must get `403` and none may crash the parser).
+2. One 22-request keep-alive session: the bucket drains and refills, the breaker opens and half-opens on real bridge faults, signed requests are accepted, and replayed or altered ones are refused.
+3. The signed route without a key file answers `503`.
+4. Replaying the recorded session gives the same instruction count and the same SHA-256 of the octets sent.
+5. With KoshaDB present: rows are read through the bridge, and the breaker closes again once the database files appear.
+6. Path validation (`403`), `X-Trace-Id` echo, `/metrics` counters. Then the built-in server in both scripts: hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, exact replay.
+7. The framework: the example application over 13 requests in both scripts, exact replay, pipelining, HTTP/1.0 close, and the `413`, `501` and `431` refusals. Then path parameters, chunked request bodies (extension, trailer, pipelining, `400` and `413` refusals) and `Expect: 100-continue`.
+
+The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
+
+CI (`.github/workflows/ci.yml`) builds the toolchain pieces, KoshaDB and Pravaha from source on Linux and runs the suite with the KoshaDB test required.
+
+### Legacy T0 interpreter
+
+`src/*.sas` is the original v0.1 assembly-level prototype, kept for reference. `make build-t0` assembles it with `sadhana`; `make app-t0 FILE=examples/api_server.prv` runs a `.prv` script through it. It shares no code with the `.t1` server.
 
 ---
 
-## Future Roadmap: Enterprise GA (`v1.0`) → Agentic & AI-Native Era (`v1.5+`)
+## Roadmap
 
-- [x] **v0.2 — Native `v1.2.1` Compilation & Persistent Telemetry I/O**
-- [x] **v0.3 — Live Loopback TCP HTTP/1.1 Server, Shared RFC-9112 Parser & Deterministic Replay**
-- [x] **v0.4 — HTTP/1.1 Keep-Alive, `POST` + `Content-Length`, Chunked Streaming, `/metrics` & FIPS SHA-256 / HMAC-SHA256**
-- [x] **v0.5 — Zero-Copy KoshaDB CRC-32C/MVCC Bridge, Token-Bucket Rate Limiter (`429`), Circuit Breaker (`503`) & Constant-Time HMAC Auth**
-- [x] **v0.6 — Security Sandbox (`403` Traversal/NUL Guard), W3C Trace Context (`X-Trace-Id`), 100-Case Adversarial Fuzzer & 50-Req Keep-Alive Load Certification**
+Done:
 
-### Milestone v1.0 (Enterprise GA) — Production Certification
-- Concurrent multi-client OS socket reactor (`kqueue`/`io_uring`), multi-core `SO_REUSEPORT` workers, TLS 1.3, HTTP/2, production single-binary Linux/macOS/container releases, systemd/Kubernetes health & shutdown integration, and `wrk`/`oha` 100K+ RPS certification against Node.js, Fastify, Bun, and Go.
+- **v0.2** — `.t1` compilation, persistent telemetry file
+- **v0.3** — loopback TCP server, shared parser, recorded replay
+- **v0.4** — keep-alive, `POST` + `Content-Length`, chunked responses, `/metrics`, SHA-256 / HMAC-SHA256
+- **v0.5** — KoshaDB bridge, first versions of the limiter, breaker and auth check
+- **v0.6** — path validation, trace-id echo, parser fuzzer; limiter, breaker and signed requests reworked as described above
+- **Unreleased** — the application framework (`प्रवाहसेवा`) with Devanagari and Latin names; the built-in server rewritten as an application on it; native serving
 
-### Post-v1.0 (v1.5+): Reimagining Backend Runtimes for the Agentic & AI-Native Era
-- Dual HTTP + Native MCP Route Compilation (`संपर्क-सेतु`), Sub-Millisecond Micro-Isolates for Untrusted AI Code (`सूक्ष्म-कोष्ठकम्`), and Durable Multi-Agent Workflow State Machines built on Pravaha's deterministic replay.
+Next in this repository:
 
-### Join the Sanskrit Systems Stack
-Pravaha pairs zero-copy with **[KoshaDB](https://github.com/paramtatv/kosha)** and **[Sassembly](https://github.com/paramtatv/sassembly)** — 100% open source and commercial-friendly.
+- Per-connection state in the framework, ready for a socket device that serves many clients
+
+Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository):
+
+- More than one client: a socket device with connection ids, natively (today it is one loopback client, emulator only, and threads cannot be combined with sockets)
+- Listening on a non-loopback address, and outbound TCP
+- A clock device for socket programs, so limits and breaker cool-downs can use real time
+- TLS 1.3, HTTP/2
+- File append, delete and list; environment variables
+- Per-client keys and persistent sequence numbers for signed requests
+- Throughput measured with a real load generator against other servers
+
+These depend on OS networking support in Sassembly.
+
+---
+
+Pravaha is part of the Sanskrit systems stack with **[KoshaDB](https://github.com/paramtatv/kosha)** and **[Sassembly](https://github.com/paramtatv/sassembly)**. MIT licensed; see `LICENSE`.

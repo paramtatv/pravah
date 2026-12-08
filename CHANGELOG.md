@@ -4,6 +4,60 @@ All notable changes to **Pravaha** are documented in this file.
 
 ---
 
+> **Note on earlier entries.** The v0.3–v0.6.0 entries below are kept as written at the time. Several of their descriptions ("enterprise", "production", "FIPS crypto", "load certification", "`20.5×` faster than Node.js", "native arm64") overstated what the code did. The README now describes the project's actual scope, and the entry below records what was corrected.
+
+## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real, CI added
+
+### Added: native serving (needs a `sassembly-run` that takes the socket flags)
+- **`NATIVE=1`** for `make serve` / `replay` / `app`, and **`PRAVAHA_NATIVE_RUN=<sassembly-run>`** for `make test`: the server and the whole suite run as translated host code with no `yantra-run`. `SASSEMBLY_RUN` names the wrapper. The released `v1.2.1` wrapper refuses the flags; the change is proposed in the Sassembly tree.
+
+### Changed: the built-in server is now an application on the framework
+- **`सेवकः` (`src/sevaka.t1`)** replaces the hand-written engine `src/http11.t1` (1,269 lines) and the path checker `src/sandbox.t1`, which are removed. Every route is written once, in Devanagari, and declares a Latin form, so `/स्वास्थ्यम्` and `/health`, `/सेवा/फिबोनाची?सङ्ख्या=10` and `/api/fib?n=10` are the same route. The Latin paths and JSON keys are those of earlier versions.
+- **For existing clients, three differences:** a route answers only its own method (`GET /api/hash` is now `405`); a refused path answers `{"error":403}` (was `{"sandbox":403}`); an unknown path answers `{"error":404}` (was `{"error":"not_found"}`). `/api/fib` caps `N` at 90 (was 45). `/metrics` adds `pravaha_rate_limited`, `pravaha_responses_4xx`, `pravaha_responses_5xx`.
+- **CLI:** `fib <n>` prints `{"n":N,"fib":F}` (it used to print a whole HTTP response). `fuzz` drives the framework offline, one connection per case.
+- **Tests:** a new section runs the built-in server in both scripts, the hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, and replay. Raw-socket reads time out after 10 s with a warning instead of hanging.
+
+### Added to the framework for this
+- **`लातिननाम`:** give a Devanagari name a Latin form of its own in place of its transliteration. It applies to path segments, query names, JSON keys and name values.
+- **Response headers:** `उत्तरशीर्षारम्भः`, `उत्तरशीर्षवर्णः`, `उत्तरशीर्षाङ्कः`, `उत्तरशीर्षखण्डः`, `उत्तरशीर्षान्तः`. A value cannot carry CR or LF.
+- **Streamed responses:** `स्रावणम्`. Chunked transfer coding for HTTP/1.1, plain octets and a closed connection for HTTP/1.0, headers only for `HEAD`.
+- **`निवेदनवर्णः`, `लक्ष्यआरम्भः`, `लक्ष्यअन्तः`** (the raw request), **`शब्दलेखः`, `शब्दमानम्`, `नाममानम्`** (ASCII and name values), **`निवेशः`** (offline input from memory), **`प्रेषितगणः`** (octets sent).
+
+### Added to the framework after the port
+- **Path parameters:** a digit `१`..`९` as a segment of a route name matches any one non-empty segment. `मार्गाङ्गाङ्कः`, `मार्गाङ्गमानम्`, `मार्गाङ्गदैर्घ्यम्`, `मार्गाङ्गवर्णः` read it. Nine per route.
+- **Both scripts are tried for every request**, so `/janah/राम` and `/जनः/sita` match. Before, a path with any non-ASCII octet was matched against Devanagari route names only.
+- **Chunked request bodies** are decoded in place as they arrive (chunk extensions and trailers are read and ignored). `Transfer-Encoding` with `Content-Length` is `400`; a coding other than `chunked` is `501`; a body past 65,536 octets is `413`.
+- **`Expect: 100-continue`** is answered with `100 Continue` for HTTP/1.1 clients.
+
+### Added: application framework
+- **`प्रवाहसेवा` (`src/seva.t1`):** write your own application as a `.t1` module. Register routes, pull requests with `प्रतीक्षा`, read query, headers and body, build JSON, send with `प्रेषणम्`. Single-pass request parsing, keep-alive, pipelining, `HEAD`, and `403` / `404` / `405` / `413` / `431` / `501` handled by the framework.
+- **`लिपिः` (`src/lipi.t1`):** Devanagari to Latin transliteration. Every route, query name and JSON key is written once in Devanagari and also answers in its Latin form (`/नमस्ते` and `/namaste`).
+- **`examples/namaste.t1`** and **`make app APP=... PORT=...`** to build and serve an application. The legacy T0 target `make app FILE=...` is now `make app-t0 FILE=...`.
+
+### Changed
+- **Rate limiter (`src/resilience.t1`, `/api/limited`):** the bucket now refills. Capacity 4, one token back per 8 requests served on any route. Before, it was a counter that started at 4 and never refilled, so the fifth request failed for the rest of the run. The refill uses a request counter because a socket program under `yantra-run` has no wall clock.
+- **Circuit breaker:** now wraps the KoshaDB bridge reads (`/api/db/status`, `/api/db/row`). A missing or corrupt catalog answers `502` and counts as a fault; 2 consecutive faults open the breaker; 3 calls fast-fail with `503`; the next call is a half-open trial. Before, it was a flag set and cleared by two URLs and it guarded nothing.
+- **Signed requests (`/api/signed`):** `X-Sig` is now HMAC-SHA256 over the method, request target, `X-Seq` and body, with the key read from the file `प्रवाहकुञ्जी`. `X-Seq` must increase, so replays are refused. Before, the server compared the header with the HMAC of the fixed string `pravaha-v05` under the hardcoded key `key`, which made it a static password.
+- **`GET /`** reports `"ver":"0.6"` (it still said `0.4`).
+- **README rewritten** to describe scope plainly: one loopback client per run, fixed routes, RV64 ELF translated or emulated rather than "native arm64", SHA-256 that implements FIPS 180-4 but is not FIPS validated, path validation rather than a sandbox, process-start timings rather than a server benchmark.
+- **Version labels** in the Makefile, module headers and test/bench temp directories now say v0.6.
+- **`make serve` / `make replay`** take `STEPS` (default `1000000000`) instead of a fixed 10M-instruction budget, which ended the server after a few dozen requests.
+
+### Added
+- **`hmac <key> <text>` CLI command**, checked in the tests against RFC 4231 test case 2. The tests use it to sign requests, so they no longer call `openssl`.
+- **`GET /api/cb/status`:** read-only breaker state.
+- **CI (`.github/workflows/ci.yml`):** builds the toolchain pieces, KoshaDB and Pravaha from source on Linux and runs the suite with the KoshaDB test required.
+- **Tests:** exact status-code sequence for a 22-request session; replay and tampering cases for signed requests; missing key file; breaker recovery against a real KoshaDB.
+
+### Removed
+- **`/api/cb/fail`, `/api/cb/call`, `/api/cb/reset`:** the manual trip and reset URLs.
+- **Committed build outputs (`build/*.elf`, `build/pravaha_full.sas`):** `build/` is now ignored and everything is built from `src/`.
+
+### Fixed
+- **KoshaDB integration test** no longer skips silently: it prints `SKIPPED`, the summary line reports it, and `PRAVAHA_REQUIRE_KOSHA=1` makes a missing KoshaDB a failure.
+
+---
+
 ## [v0.6.0] — Security Sandbox (`403`), W3C Trace Context (`X-Trace-Id`), 100-Case Adversarial Parser Fuzzer & 50-Req Keep-Alive Load Certification
 
 **Release Highlights:** Pravaha v0.6.0 completes the **Enterprise Security, Observability, Fuzzing & Load Certification (`उद्यम-सुरक्षा`)** milestone across 7 pure `.t1` modules (`src/sandbox.t1`, `src/otel.t1`, `src/resilience.t1`, `src/kosha_bridge.t1`, `src/sha256.t1`, `src/http11.t1`, `src/pravaha*.t1`) — **100% pure Sassembly `v1.2.1`, zero Python, zero V8, zero OpenSSL, zero `node_modules`**.

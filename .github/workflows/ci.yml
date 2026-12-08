@@ -1,0 +1,62 @@
+name: ci
+
+# Builds every ELF from src/ (no binaries are committed) and runs the test suite,
+# including the KoshaDB integration test, on a clean Linux runner.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SASSEMBLY_RELEASE: v1.2.1-1
+  SASSEMBLY_PKG: sassembly-native-v1.2.1-x86_64-linux
+  SASSEMBLY_SUMS: SHA256SUMS-v1.2.1
+  # Last Sassembly tag that carries the Rust emulator (yantra-run, with the --listen socket device)
+  YANTRA_TAG: v1.1.0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out Pravaha
+        uses: actions/checkout@v4
+        with:
+          path: pravaha
+
+      - name: Install the Sassembly v1.2.1 native toolchain (checksum verified)
+        run: |
+          set -euo pipefail
+          base="https://github.com/paramtatv/sassembly/releases/download/${SASSEMBLY_RELEASE}"
+          curl -fsSL -o "${SASSEMBLY_PKG}.tar.gz" "${base}/${SASSEMBLY_PKG}.tar.gz"
+          curl -fsSL -o "${SASSEMBLY_SUMS}" "${base}/${SASSEMBLY_SUMS}"
+          grep " ${SASSEMBLY_PKG}.tar.gz\$" "${SASSEMBLY_SUMS}" | sha256sum -c -
+          tar -xzf "${SASSEMBLY_PKG}.tar.gz"
+          echo "${PWD}/${SASSEMBLY_PKG}/bin" >> "$GITHUB_PATH"
+
+      - name: Build yantra-run from the Sassembly ${{ env.YANTRA_TAG }} source
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${YANTRA_TAG}" https://github.com/paramtatv/sassembly sassembly-src
+          cargo build --release --locked --manifest-path sassembly-src/crates/yantra/Cargo.toml --bin yantra-run
+          echo "${PWD}/sassembly-src/target/release" >> "$GITHUB_PATH"
+
+      - name: Build KoshaDB from source (for the integration test)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/paramtatv/kosha kosha_db
+          make -C kosha_db -B build/kosha_t1.elf
+
+      - name: Build Pravaha from source
+        working-directory: pravaha
+        run: make -B build
+
+      - name: Run the test suite (KoshaDB test required, not skippable)
+        working-directory: pravaha
+        env:
+          PRAVAHA_REQUIRE_KOSHA: "1"
+        run: make test
