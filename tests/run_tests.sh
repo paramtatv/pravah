@@ -76,12 +76,17 @@ wait_listen() {
 }
 
 # Everything the server sends on fd 3 until it closes the connection. Gives up after 10 s and says so:
-# on the native engine a client occasionally never sees the close after the server exits with request
-# octets still unread (seen intermittently in the 413 / 501 / 431 cases; never under the emulator).
+# on the native engine a client has sometimes never seen the close after a response that ends the
+# connection (the 413 / 501 / 431 cases; never under the emulator, and not reproduced since). If it
+# happens again, the processes and loopback sockets found at that moment are printed.
 read_fd3() {
     cat <&3 &
     local cp=$!
-    ( sleep 10; kill "$cp" ) >/dev/null 2>&1 &
+    ( sleep 10
+      { echo "--- no close after 10 s; processes and loopback sockets at that moment:"
+        ps -axo pid,ppid,stat,etime,command | grep -i 'image\.native\|sassembly-run\|yantra-run' | grep -v grep
+        lsof -nP -iTCP@127.0.0.1 2>/dev/null | grep ':183[0-9][0-9]'; } >&2
+      kill "$cp" ) >/dev/null 2>&1 &
     local wp=$!
     local rc=0
     wait "$cp" 2>/dev/null || rc=$?
@@ -358,14 +363,25 @@ CKH_RESP=$(raw_session 18316 ckh $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTr
 expect_codes "$CKH_RESP" "413" "a chunk past the body limit"
 echo "✓ Path parameters, chunked request bodies (extension, trailer, pipelining, 400 / 413 refusals) and Expect: 100-continue verified"
 
-# 8. Static files (the rest-of-path route /files/..., /पत्राणि/...) and gzip
+# 8. Static files (the rest-of-path route /files/..., /पत्राणि/...), gzip, large files, ETag / 304
 PUB="$TEST_DIR/public"; mkdir -p "$PUB/sub"
 printf '<!doctype html><title>प्रवाह</title><p>नमस्ते</p>\n' > "$PUB/index.html"
 printf 'nested index\n' > "$PUB/sub/index.html"
 for i in $(seq 1 400); do printf 'प्रवाह serves line %s of this file; नमस्ते\n' "$i"; done > "$PUB/big.txt"
 head -c 3000 /dev/urandom > "$PUB/rand.bin"
-head -c 70000 /dev/zero | tr '\0' x > "$PUB/huge.txt"
+# larger than the framework's starting buffer (65,536): the buffer grows to fit
+for i in $(seq 1 4000); do printf 'row %s | %s | the quick brown fox jumps over the lazy dog | प्रवाहः\n' "$i" "$((i * 7919 % 10007))"; done > "$PUB/huge.txt"
+head -c 150000 /dev/urandom > "$PUB/huge.bin"
+: > "$PUB/empty.txt"
 printf 'hidden\n' > "$PUB/.secret"
+[ "$(wc -c < "$PUB/huge.txt")" -gt 200000 ]
+# what the ETag of a file must be: W/"<CRC-32, hex>-<length>" (the CRC is read from a gzip trailer)
+etag_of() {
+    local le; le=$(gzip -c < "$1" | tail -c 8 | head -c 4 | xxd -p)
+    printf 'W/"%s%s%s%s-%s"' "${le:6:2}" "${le:4:2}" "${le:2:2}" "${le:0:2}" "$(wc -c < "$1" | tr -d ' ')"
+}
+ETAG_BIG=$(etag_of "$PUB/big.txt")
+export YANTRA_STEPS=1000000000
 live "$TEST_DIR" "$TEST_DIR/st.log" 18317 build/pravaha_tcp.elf > "$TEST_DIR/st.out" 2> "$TEST_DIR/st.err" &
 PID6=$!
 wait_listen "$TEST_DIR/st.err"
@@ -379,23 +395,92 @@ curl -s -D "$O.h1" -o "$O.r1" "$S/files/" \
     --next -s -D "$O.h7" -o "$O.r7" "$S/files/.secret" \
     --next -s -D "$O.h8" -o "$O.r8" "$S/files/nope.txt" \
     --next -s -D "$O.h9" -o "$O.r9" --path-as-is "$S/files/../प्रवाहकुञ्जी" \
-    --next -s -D "$O.h10" -o "$O.r10" -H 'Connection: close' "$S/files"
+    --next -s -D "$O.h10" -o "$O.r10" -H 'Accept-Encoding: gzip' "$S/files/huge.txt" \
+    --next -s -D "$O.h11" -o "$O.r11" "$S/files/huge.bin" \
+    --next -s -D "$O.h12" -o "$O.r12" "$S/files/empty.txt" \
+    --next -s -D "$O.h13" -o "$O.r13" -H "If-None-Match: $ETAG_BIG" "$S/files/big.txt" \
+    --next -s -D "$O.h14" -o "$O.r14" -H 'If-None-Match: "other", W/"00000000-1"' "$S/files/big.txt" \
+    --next -s -D "$O.h15" -o "$O.r15" -H "If-None-Match: \"other\", ${ETAG_BIG#W/}" -H 'Accept-Encoding: gzip' "$S/files/big.txt" \
+    --next -s -D "$O.h16" -o "$O.r16" -H 'If-None-Match: *' "$S/files/huge.bin" \
+    --next -s -D "$O.h17" -o "$O.r17" -I -H "If-None-Match: $ETAG_BIG" "$S/files/big.txt" \
+    --next -s -D "$O.h18" -o "$O.r18" -H 'Connection: close' "$S/files"
 wait "$PID6"
-ST_CODES=$(for i in 1 2 3 4 5 6 7 8 9 10; do head -n 1 "$O.h$i"; done)
-expect_codes "$ST_CODES" "200 200 200 200 200 500 404 404 403 200" "static files"
-cmp -s "$O.r1" "$PUB/index.html"; cmp -s "$O.r10" "$PUB/index.html"; cmp -s "$O.r2" "$PUB/sub/index.html"
+ST_CODES=$(for i in $(seq 1 18); do head -n 1 "$O.h$i"; done)
+expect_codes "$ST_CODES" "200 200 200 200 200 200 404 404 403 200 200 200 304 200 304 304 304 200" "static files"
+cmp -s "$O.r1" "$PUB/index.html"; cmp -s "$O.r18" "$PUB/index.html"; cmp -s "$O.r2" "$PUB/sub/index.html"
 cmp -s "$O.r3" "$PUB/big.txt"; cmp -s "$O.r5" "$PUB/rand.bin"
+cmp -s "$O.r6" "$PUB/huge.txt"; cmp -s "$O.r11" "$PUB/huge.bin"; [ ! -s "$O.r12" ]
 grep -a -q 'Content-Type: text/html; charset=utf-8' "$O.h1"
 grep -a -q 'Content-Type: application/octet-stream' "$O.h5"
 grep -a -q 'Vary: Accept-Encoding' "$O.h3"
-if grep -a -q 'Content-Encoding' "$O.h3" "$O.h5"; then echo "FAIL: compressed without being asked, or a binary type" >&2; exit 1; fi
-# the gzip response: says so, is smaller, and a real gunzip gives back the file
-grep -a -q 'Content-Encoding: gzip' "$O.h4"
+if grep -a -q 'Content-Encoding' "$O.h3" "$O.h5" "$O.h6" "$O.h11"; then echo "FAIL: compressed without being asked, or a binary type" >&2; exit 1; fi
+# the gzip responses: say so, are smaller, and a real gunzip gives back the file
+grep -a -q 'Content-Encoding: gzip' "$O.h4"; grep -a -q 'Content-Encoding: gzip' "$O.h10"
 [ "$(wc -c < "$O.r4")" -lt "$(wc -c < "$PUB/big.txt")" ]
 gunzip -c < "$O.r4" | cmp -s - "$PUB/big.txt"
+gunzip -c < "$O.r10" | cmp -s - "$PUB/huge.txt"
+# ETag: the expected value on the 200 and on the 304s; a 304 has no body and no Content-Length
+tr -d '\r' < "$O.h3" | grep -a -q -F "ETag: $ETAG_BIG"
+tr -d '\r' < "$O.h4" | grep -a -q -F "ETag: $ETAG_BIG"
+tr -d '\r' < "$O.h13" | grep -a -q -F "ETag: $ETAG_BIG"
+tr -d '\r' < "$O.h6" | grep -a -q -F "ETag: $(etag_of "$PUB/huge.txt")"
+for i in 13 15 16 17; do
+    # (curl -I writes the header block to the body file too)
+    [ "$i" = 17 ] || [ ! -s "$O.r$i" ]
+    if grep -a -q -i 'Content-Length\|Content-Encoding' "$O.h$i"; then echo "FAIL: a 304 with a length or an encoding" >&2; exit 1; fi
+done
+cmp -s "$O.r14" "$PUB/big.txt"
 ST_REPLAY=$(replay "$TEST_DIR" "$TEST_DIR/st.log" build/pravaha_tcp.elf 2>&1)
 same_run "$TEST_DIR/st.err" "$ST_REPLAY"
-echo "✓ Static files verified: index files, both scripts, content types, 404 / 403 / dotfile refusals, 500 over the size limit; gzip checked with gunzip ($(wc -c < "$PUB/big.txt" | tr -d ' ') -> $(wc -c < "$O.r4" | tr -d ' ') octets); exact replay"
+GZ_BIG="$(wc -c < "$PUB/big.txt" | tr -d ' ') -> $(wc -c < "$O.r4" | tr -d ' ')"
+GZ_HUGE="$(wc -c < "$PUB/huge.txt" | tr -d ' ') -> $(wc -c < "$O.r10" | tr -d ' '), gzip -6 gives $(gzip -6 -c < "$PUB/huge.txt" | wc -c | tr -d ' ')"
+echo "✓ Static files verified (18 reqs): index files, both scripts, content types, 404 / 403 / dotfile refusals, files of 342 KB and 150 KB, an empty file; gzip checked with gunzip ($GZ_BIG; $GZ_HUGE); ETag and If-None-Match (304, list, *, HEAD); exact replay"
+
+# 8b. Nothing outside public/ can be fetched. The signing key is public/'s sibling in the same file root.
+live "$TEST_DIR" "$TEST_DIR/tr.log" 18318 build/pravaha_tcp.elf > "$TEST_DIR/tr.out" 2> "$TEST_DIR/tr.err" &
+PID7=$!
+wait_listen "$TEST_DIR/tr.err"
+S='http://127.0.0.1:18318'; O="$TEST_DIR/tr"
+TRAVERSALS=(
+    '/files/../प्रवाहकुञ्जी' '/files/%2e%2e/प्रवाहकुञ्जी' '/files/%2E%2E/%e0%a4%aa%e0%a5%8d%e0%a4%b0%e0%a4%b5%e0%a4%be%e0%a4%b9%e0%a4%95%e0%a5%81%e0%a4%9e%e0%a5%8d%e0%a4%9c%e0%a5%80'
+    '/files/sub/../../प्रवाहकुञ्जी' '/files/sub/%2e%2e/%2e%2e/प्रवाहकुञ्जी' '/files/..%2fप्रवाहकुञ्जी' '/files/%2e%2e%2fप्रवाहकुञ्जी'
+    '/files/.%2e/प्रवाहकुञ्जी' '/files/%2e./प्रवाहकुञ्जी' '/files/%252e%252e/प्रवाहकुञ्जी' '/files/..%5cप्रवाहकुञ्जी' '/files/..\प्रवाहकुञ्जी'
+    '/files//../प्रवाहकुञ्जी' '/files/....//प्रवाहकुञ्जी' '/files/sub/..' '/files/%00' '/files/sub%00/../../प्रवाहकुञ्जी'
+    '/files/./../प्रवाहकुञ्जी' '/files/sub/./../../प्रवाहकुञ्जी' '//files/../प्रवाहकुञ्जी' '/files/..;/प्रवाहकुञ्जी' '/files/%c0%ae%c0%ae/प्रवाहकुञ्जी'
+    '/पत्राणि/../प्रवाहकुञ्जी' '/पत्राणि/%2e%2e/प्रवाहकुञ्जी' '/files/.secret' '/files/sub/.%2e/.secret' '/files/%2esecret'
+)
+TR_ARGS=(); n=0
+for t in "${TRAVERSALS[@]}"; do
+    n=$((n + 1))
+    [ "$n" -gt 1 ] && TR_ARGS+=(--next)
+    TR_ARGS+=(-s --path-as-is -D "$O.h$n" -o "$O.r$n" "$S$t")
+done
+curl "${TR_ARGS[@]}" --next -s -D "$O.hlast" -o "$O.rlast" -H 'Connection: close' "$S/files/sub/"
+wait "$PID7"
+for i in $(seq 1 "$n"); do
+    code=$(head -n 1 "$O.h$i" | awk '{print $2}')
+    case "$code" in 400|403|404) ;; *) echo "FAIL: traversal attempt ${TRAVERSALS[$((i - 1))]} answered $code" >&2; exit 1 ;; esac
+    if grep -a -q -F "$SIGN_KEY" "$O.r$i" || grep -a -q hidden "$O.r$i"; then echo "FAIL: ${TRAVERSALS[$((i - 1))]} leaked a file outside public/" >&2; exit 1; fi
+done
+cmp -s "$O.rlast" "$PUB/sub/index.html"
+echo "✓ Confinement verified: $n traversal and dotfile attempts (encoded, double-encoded, backslash, NUL, overlong UTF-8, both scripts) all refused, none returned the signing key"
+
+# 8c. An application's own file limit (examples/namaste.t1 sets पत्रसीमा to 131,072): a longer file is 500
+live "$TEST_DIR" "$TEST_DIR/lim.log" 18319 build/namaste.elf > "$TEST_DIR/lim.out" 2> "$TEST_DIR/lim.err" &
+PID8=$!
+wait_listen "$TEST_DIR/lim.err"
+S='http://127.0.0.1:18319'; O="$TEST_DIR/lim"
+head -c 131072 "$PUB/huge.bin" > "$PUB/fits.bin"
+curl -s -D "$O.h1" -o "$O.r1" "$S/पत्राणि/fits.bin" \
+    --next -s -D "$O.h2" -o "$O.r2" "$S/patraani/huge.bin" \
+    --next -s -D "$O.h3" -o "$O.r3" "$S/patraani/huge.txt" \
+    --next -s -D "$O.h4" -o "$O.r4" -H 'Connection: close' "$S/patraani/big.txt"
+wait "$PID8"
+LIM_CODES=$(for i in 1 2 3 4; do head -n 1 "$O.h$i"; done)
+expect_codes "$LIM_CODES" "200 500 500 200" "an application's file limit"
+cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r4" "$PUB/big.txt"
+echo "✓ File limit verified: a file of exactly पत्रसीमा octets is served, longer ones are 500, and the server carries on"
+export YANTRA_STEPS=100000000
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

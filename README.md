@@ -80,26 +80,27 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Status | assign `स्थितिः` (default `200`) |
 | Response headers | `उत्तरशीर्षारम्भः` name, then `उत्तरशीर्षवर्णः` / `उत्तरशीर्षाङ्कः` / `उत्तरशीर्षखण्डः` for the value, then `उत्तरशीर्षान्तः`. Octets outside 32..126 are dropped from a value |
 | Streamed response | `स्रावणम्` sends what is written so far and keeps the response open: chunked for HTTP/1.1, plain and then closed for HTTP/1.0 |
-| A file as the response | `पत्रोत्तरम्` parameter, directory: serves a file from the granted file root (`YANTRA_FILES`), with `index.html` for a directory and the Content-Type from the extension |
+| A file as the response | `पत्रोत्तरम्` parameter, directory: serves a file from the granted file root (`YANTRA_FILES`), with `index.html` for a directory, the Content-Type from the extension and an `ETag`. `पत्रसीमा` is the longest file served (16 MiB unless you change it) |
+| Validators | `उत्तरचिह्नम्` gives the body written so far an `ETag` (`W/"<CRC-32>-<length>"`) and answers `304` with no body when the request's `If-None-Match` names it. `पत्रोत्तरम्` calls it for you |
 | Send | `प्रेषणम्` |
-| Compression | automatic: a text response of 256 octets or more is sent as gzip when the client accepts it and it is smaller. Set `सङ्कोचइष्टः` to `०` to turn it off |
+| Compression | automatic: a text response of 256 octets or more is sent as gzip when the client accepts it and it is smaller. Set `सङ्कोचइष्टः` to `०` to turn it off; `सङ्कोचसीमा` is the longest body it is tried on (1 MiB); `सङ्कोचःॱशृङ्खलासीमा` (32) trades output size for instructions |
 | Offline input | `निवेशः` buffer, length, echo: feed a connection's octets from memory, with no socket. For tests, fuzzing and command-line tools |
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method, `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over 65,536 octets, `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
-Limits to know: a request body, a response that is not streamed, and a static file are each at most 65,536 octets. The runtime reads a file whole, with no offset, so a larger file cannot be served (`500`). gzip uses the fixed Huffman code and one match candidate per position: on the test file it gives 27,092 → 1,761 octets; on mixed text about half the saving of `gzip -6`. Compression costs instructions (56 million for a 56 KB file under the emulator). There are no conditional requests (`ETag`, `If-Modified-Since`): the runtime gives a program neither a file's time nor a clock.
+Limits to know: a request body, and a response the application writes without streaming, are each at most 65,536 octets. A file can be longer: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory and there are no `Range` requests. gzip is DEFLATE with hash chains, lazy matching and a Huffman code built per block: the 27,092-octet test file becomes 1,186 octets, a 342,455-octet one 23,788 (`gzip -6`: 23,730), and 56,298 octets of this repository's Markdown and source 17,300 (`gzip -6`: 17,177). It costs instructions: about 51 million to compress that 56 KB under the emulator. Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
 
 ---
 
 ## What is in the repository
 
-The framework is three modules (`src/lipi.t1`, `src/sankocha.t1`, `src/seva.t1`, 3,019 lines). Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 412 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is three modules (`src/lipi.t1`, `src/sankocha.t1`, `src/seva.t1`, 3,775 lines). Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
 | `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
-| `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with the fixed Huffman code, CRC-32 |
-| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, JSON, responses, static files |
+| `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with hash chains, lazy matching and per-block Huffman codes; CRC-32 |
+| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, JSON, responses, static files, `ETag` |
 | `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
 | `कोषसेतुः` | `src/kosha_bridge.t1` | Reads KoshaDB page files from a shared directory, checks CRC-32C and row visibility |
 | `रक्षकः` | `src/resilience.t1` | Token bucket, circuit breaker, signed-request check |
@@ -163,10 +164,10 @@ Other headers are not signed, and there is one key for all clients.
 ## What Pravaha is not yet
 
 - **Not yet a Node.js counterpart.** One TCP client per run, loopback only. `yantra-run --listen` accepts a single connection; the server handles that client's requests one after another and exits when the connection closes. There are no concurrent clients, no TLS and no HTTP/2.
-- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs under the `yantra-run` emulator by default. It also runs natively, with no emulator, when `sassembly-run` accepts the socket flags (`NATIVE=1`, see [Building and testing](#building-and-testing)); the released `v1.2.1` package's `sassembly-run` does not accept them yet. One native defect is known: after the server refuses a request it has not read to the end (`413`, `431`, `501`), the client sometimes never sees the connection close, though the response arrives whole. The emulator does not show it.
+- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs under the `yantra-run` emulator by default. It also runs natively, with no emulator, when `sassembly-run` accepts the socket flags (`NATIVE=1`, see [Building and testing](#building-and-testing)); the released `v1.2.1` package's `sassembly-run` does not accept them yet. One native fault was seen and is not explained: after a response that ends the connection (`413`, `431`, `501`), the client sometimes never saw the close, though the response had arrived whole and the server process was gone. It appeared in about half the suite runs one afternoon and in none of 14 suite runs and 300 single runs afterwards, on the same host and binaries. The emulator has never shown it. The suite waits 10 s for such a close and, if it does not come, prints the processes and loopback sockets it finds.
 - **Not FIPS validated.** `गूढलेखः` implements the FIPS 180-4 SHA-256 algorithm and passes its published test vectors. It has not been through FIPS 140 validation and has had no side-channel review.
-- **Static files are confined by path checks, not by the operating system.** `/files/...` reads only under `public/` in the granted root: the framework refuses `..` and control octets before routing, and never serves a name that starts with a dot. The key file `प्रवाहकुञ्जी` sits in the same root, outside `public/`. The runtime grants the program the whole root, so this rests on those checks being right.
-- **Not a file-system sandbox.** The framework refuses request paths that contain `..` (also percent-encoded), a backslash or a control octet with `403`. The server serves no files, so today this is input validation with nothing behind it to protect. It checks the path only, not headers or the query.
+- **Static files are confined to `public/` by the framework, and to the file root by the runtime.** The runtime refuses any name that leaves the granted root (`..`, an absolute path, a symlink out). Inside the root, `/files/...` reads only under `public/`: the framework refuses `..` and control octets before routing, never serves a name that starts with a dot, and checks the final file name again where it opens it (no control octet, backslash, empty segment or dot-segment). The tests send 27 traversal attempts and none returns the key. The key file `प्रवाहकुञ्जी` and the KoshaDB files still sit in the same root, beside `public/`, because the runtime grants one root and the built-in server needs all three. So what separates them is those two checks. An application that serves files and holds no secrets should grant a root that contains only what it serves.
+- **Not a file-system sandbox.** The framework refuses request paths that contain `..` (also percent-encoded), a backslash or a control octet with `403`. It checks the path only, not headers or the query.
 - **Not load tested.** See the measurements below.
 - **Bounded by an instruction budget.** The server halts after `YANTRA_STEPS` instructions (`make serve` and `make app` set `STEPS=1000000000`).
 - **No job manager.** Pravaha has none.
@@ -183,12 +184,12 @@ From `make bench` on one Apple M5 Max (Darwin arm64). These are single runs, not
 | Peak resident memory of that process | `2.5 MB` | `44.4 MB` |
 | Cold process start + 100-case fuzz of the framework, 20 runs | `0.09 s` total | not measured |
 | 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.22 s` | not measured |
-| Compile 9 modules to an ELF | `1.29 s` | not applicable |
-| Sizes | `136.8 KB` ELF, `122.1 KB` server ELF, `2.7 MB` translated host image | — |
+| Compile 10 modules to an ELF | `2.55 s` | not applicable |
+| Sizes | `163.6 KB` ELF, `148.9 KB` server ELF, `3.5 MB` translated host image | — |
 
 How to read this:
 
-- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 2.7 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
+- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 3.5 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
 - The 50-request figure is one sequential client talking to an emulated server. It is a smoke test that keep-alive works, not a throughput number.
 - The Pravaha start-up figure runs the cached translated image directly. Going through the `sassembly-run` wrapper is slower, because the wrapper hashes the ELF to find the cached image on every run.
 
@@ -234,7 +235,7 @@ What `make test` checks:
 5. With KoshaDB present: rows are read through the bridge, and the breaker closes again once the database files appear.
 6. Path validation (`403`), `X-Trace-Id` echo, `/metrics` counters. Then the built-in server in both scripts: hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, exact replay.
 7. The framework: the example application over 13 requests in both scripts, exact replay, pipelining, HTTP/1.0 close, and the `413`, `501` and `431` refusals. Then path parameters, chunked request bodies (extension, trailer, pipelining, `400` and `413` refusals) and `Expect: 100-continue`.
-8. Static files: index files, content types, the `404`, `403` and dotfile refusals, `500` over the size limit, and a gzip response checked with `gunzip`.
+8. Static files over 18 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own file limit: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`.
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 

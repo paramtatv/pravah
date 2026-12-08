@@ -15,7 +15,7 @@ All notable changes to **Pravaha** are documented in this file.
 - **`सेवकः` (`src/sevaka.t1`)** replaces the hand-written engine `src/http11.t1` (1,269 lines) and the path checker `src/sandbox.t1`, which are removed. Every route is written once, in Devanagari, and declares a Latin form, so `/स्वास्थ्यम्` and `/health`, `/सेवा/फिबोनाची?सङ्ख्या=10` and `/api/fib?n=10` are the same route. The Latin paths and JSON keys are those of earlier versions.
 - **For existing clients, three differences:** a route answers only its own method (`GET /api/hash` is now `405`); a refused path answers `{"error":403}` (was `{"sandbox":403}`); an unknown path answers `{"error":404}` (was `{"error":"not_found"}`). `/api/fib` caps `N` at 90 (was 45). `/metrics` adds `pravaha_rate_limited`, `pravaha_responses_4xx`, `pravaha_responses_5xx`.
 - **CLI:** `fib <n>` prints `{"n":N,"fib":F}` (it used to print a whole HTTP response). `fuzz` drives the framework offline, one connection per case.
-- **Tests:** a new section runs the built-in server in both scripts, the hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, and replay. Raw-socket reads time out after 10 s with a warning instead of hanging.
+- **Tests:** a new section runs the built-in server in both scripts, the hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, and replay. Raw-socket reads time out after 10 s with a warning, and a list of the processes and loopback sockets found, instead of hanging.
 
 ### Added to the framework for this
 - **`लातिननाम`:** give a Devanagari name a Latin form of its own in place of its transliteration. It applies to path segments, query names, JSON keys and name values.
@@ -25,9 +25,12 @@ All notable changes to **Pravaha** are documented in this file.
 
 ### Added: static files, rest-of-path routes, gzip
 - **`०` as the last segment of a route name** takes the rest of the path (parameter `०`).
-- **`पत्रोत्तरम्`** serves a file from the granted file root: `index.html` for a directory, Content-Type from the extension, `404` for a missing file or a name that starts with a dot, `500` for a file over 65,536 octets (the runtime reads a file whole). The built-in server serves `public/` at `/files/...` and `/पत्राणि/...`.
+- **`पत्रोत्तरम्`** serves a file from the granted file root: `index.html` for a directory, Content-Type from the extension, `404` for a missing file or a name that starts with a dot, `500` for a file over `पत्रसीमा` octets (16 MiB unless changed; the response buffer grows to fit a file, because the runtime reads a file whole). The built-in server serves `public/` at `/files/...` and `/पत्राणि/...`.
 - **`पाठप्रकारः`** now selects among twelve content types.
-- **`सङ्कोचः` (`src/sankocha.t1`):** gzip written in `.t1`: DEFLATE with the fixed Huffman code and a hash table of three-octet matches, CRC-32. The framework compresses a text response of 256 octets or more when the client sends `Accept-Encoding: gzip` and the result is smaller, and sends `Vary: Accept-Encoding`. The tests check the output with `gunzip`.
+- **`सङ्कोचः` (`src/sankocha.t1`):** gzip written in `.t1`: DEFLATE with hash chains over a 32,768-octet window, lazy matching, and a Huffman code built for each block (or the fixed code when that is shorter); CRC-32. No size limit on input or output. On the files measured the output is within 1% of `gzip -6`. The framework compresses a text response of 256 octets to `सङ्कोचसीमा` (1 MiB) when the client sends `Accept-Encoding: gzip` and the result is smaller, and sends `Vary: Accept-Encoding`. The tests check the output with `gunzip`.
+- **`उत्तरचिह्नम्`:** an `ETag` (`W/"<CRC-32>-<length>"`) for the body written so far, and `304` with no body when `If-None-Match` names it (a list and `*` are understood; `GET` and `HEAD`). `पत्रोत्तरम्` calls it for every file. There is no `Last-Modified`: the runtime has no file times.
+- **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
+- **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
 ### Added to the framework after the port
 - **Path parameters:** a digit `१`..`९` as a segment of a route name matches any one non-empty segment. `मार्गाङ्गाङ्कः`, `मार्गाङ्गमानम्`, `मार्गाङ्गदैर्घ्यम्`, `मार्गाङ्गवर्णः` read it. Nine per route.
