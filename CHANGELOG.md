@@ -32,6 +32,12 @@ All notable changes to **Pravaha** are documented in this file.
 - **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
 - **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
+### Added: per-connection state (offline only until the runtime has a many-client socket device)
+- **A connection table in the framework.** Each open connection has a place that keeps its unread octets and how far its request has been read (header end, body length, the chunked-body reader's state). `प्रतीक्षा` loads the connection the next octets are for, and yields a request when one is complete, with `सम्पर्कः` set. An application's loop is unchanged.
+- **`बहुनिवेशः`:** offline input for many connections, as records of connection number, length and octets. `सम्पर्कसीमा` places (8 by default); a connection beyond that is answered `503` and counted in `अस्वीकृतगणः`.
+- **`bahu`** command: `pravaha_t1.elf bahu '1:GET /hea' '2:GET / HTTP/1.1...' '1:lth HTTP/1.1...'` feeds the built-in server arrivals in order and prints each response under `#<connection>`.
+- **Not changed:** the socket device still serves one client per run. Nothing here makes the server concurrent over sockets.
+
 ### Added: nested JSON and full numbers, multipart forms, signed cookies
 - **Nested JSON:** `देहवस्तुप्रवेशः` and `देहसूचीप्रवेशः` step into an object or a list, `देहवस्तुनिर्गमः` steps out, `देहवस्तुमूलम्` returns to the whole body. In a list: `देहसूचीदैर्घ्यम्`, `देहसूच्यङ्गम्`, `देहसूच्यङ्कः`, `देहसूचीदशमाङ्कः`, `देहसूचीपाठः`.
 - **Numbers:** a sign, a fraction and an exponent are read. `देहवस्त्वङ्कः` now returns `-7` as its two's complement and reads `1e3` and `2.50e1`; it still answers the default for a number with a fraction left. `देहवस्तुदशमाङ्कः` reads a number scaled by a power of ten. `दशममानम्` and `दशमयुग्मम्` write a signed number with fraction digits. **Change:** a negative member used to give the default.

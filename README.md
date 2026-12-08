@@ -92,6 +92,7 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Send | `प्रेषणम्` |
 | Compression | automatic: a text response of 256 octets or more is sent as gzip when the client accepts it and it is smaller. Set `सङ्कोचइष्टः` to `०` to turn it off; `सङ्कोचसीमा` is the longest body it is tried on (1 MiB); `सङ्कोचःॱशृङ्खलासीमा` (32) trades output size for instructions |
 | Offline input | `निवेशः` buffer, length, echo: feed a connection's octets from memory, with no socket. For tests, fuzzing and command-line tools |
+| Many connections | `प्रतीक्षा` yields each request as it becomes complete, on whichever connection, and `सम्पर्कः` is that connection's number; the application's loop does not change. The framework keeps each open connection's unread octets and reading progress in a table of `सम्पर्कसीमा` places (8 unless you set it first, at most 64, 73,728 octets each); a connection beyond that is answered `503` and counted in `अस्वीकृतगणः`. Today this is reached only offline, through `बहुनिवेशः` buffer, length, echo, whose buffer holds records of connection number, length and octets in arrival order: the socket device still serves one client |
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method, `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over 65,536 octets, `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
@@ -101,7 +102,7 @@ Limits to know: a request body, and a response the application writes without st
 
 ## What is in the repository
 
-The framework is five modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/seva.t1`, 5,663 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is five modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/seva.t1`, 5,978 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
@@ -194,7 +195,7 @@ From `make bench` on one Apple M5 Max (Darwin arm64). These are single runs, not
 | Cold process start + 100-case fuzz of the framework, 20 runs | `0.09 s` total | not measured |
 | 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.22 s` | not measured |
 | Compile the 11 source files to an ELF | `3.0 s` | not applicable |
-| Sizes | `196.0 KB` ELF, `181.3 KB` server ELF, `3.5 MB` translated host image | — |
+| Sizes | `203.8 KB` ELF, `187.6 KB` server ELF, `3.5 MB` translated host image | — |
 
 How to read this:
 
@@ -225,6 +226,8 @@ make cli ARGS="hash abc"           # SHA-256
 make cli ARGS="hmac mykey hello"   # HMAC-SHA256
 make cli ARGS="fib 20"             # {"n":20,"fib":6765}
 make cli ARGS="fuzz"               # 100 generated connections through the framework, offline
+# many connections, offline: each argument is one arrival, "<connection>:<octets>"
+YANTRA_STEPS=200000000 sassembly-run build/pravaha_t1.elf bahu '1:GET /hea' $'2:GET /health HTTP/1.1\r\n\r\n' $'1:lth HTTP/1.1\r\n\r\n'
 
 mkdir -p data && printf 'a-secret-of-16+-octets' > data/प्रवाहकुञ्जी
 make serve PORT=8080               # one client, then the server exits
@@ -247,6 +250,7 @@ What `make test` checks:
 8. Static files over 18 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own file limit: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`.
 9. Request bodies and cookies over 16 requests: form fields in both scripts, a repeated field, a body that is not a form; JSON members with escapes, `\u` keys, nesting, and three malformed or mistyped bodies; cookies read, set with attributes and removed; exact replay.
 10. Nested JSON, multipart forms and signed cookies over 20 requests: members inside objects and lists, fractions, exponents and numbers below zero; an upload in both scripts, a quoted boundary, a file with no name, a body cut short; signed cookies checked against Pravaha's own HMAC-SHA256, and six forgeries refused (altered value, another cookie's signature, upper-case digits, a short signature, no signature, no cookie); exact replay.
+11. Many connections, offline: `bahu` feeds the built-in server octets in pieces on five connections at once (a split request line, a split body, a split chunked body, pipelined requests), and each request is answered on its own connection. With eight places open a ninth connection gets `503`, and is admitted once one closes; a `501` and an HTTP/1.0 request end only their own connection. This tests the framework's bookkeeping, not concurrency over sockets.
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 
@@ -271,7 +275,8 @@ Done:
 
 Next in this repository:
 
-- Per-connection state in the framework, ready for a socket device that serves many clients
+- Connect the connection table to a socket device that serves many clients, once the runtime has one. The framework side is written and tested offline; what is missing is where the octets come from and where a response is written
+- State an application keeps per connection is the application's to key by `सम्पर्कः`; the framework offers no open or close notice yet
 
 Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository):
 

@@ -585,6 +585,60 @@ NEST_REPLAY=$(replay "" "$TEST_DIR/nest.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/nest.err" "$NEST_REPLAY"
 echo "✓ Nested JSON, multipart forms and signed cookies verified (20 reqs): members inside objects and lists, fractions, exponents and numbers below zero; uploads in both scripts, a quoted boundary, a cut body; signatures checked against HMAC-SHA256, six forgeries refused; exact replay"
 
+# 11. Many connections at once, offline: `bahu` feeds the built-in server octets as they would arrive
+#     on several connections, in pieces and interleaved. No socket: the socket device serves one client.
+CR=$'\r\n'
+H="GET /health HTTP/1.1${CR}${CR}"
+many() {  # many <arrival>...: the responses on one line per connection switch, headers dropped
+    YANTRA_STEPS=200000000 sassembly-run build/pravaha_t1.elf bahu "$@" 2>/dev/null | tr -d '\r' \
+        | grep -a -v '^Content-\|^Connection\|^X-\|^Retry\|^Transfer\|^$' | paste -sd' ' - | sed 's/ #/\n#/g'
+}
+# a request line, a body with a length and a chunked body each arrive in pieces while other connections are served
+M1=$(many "1:GET /health HT" \
+    "2:GET /api/fib?n=10 HTTP/1.1${CR}${CR}" \
+    "3:POST /api/hash HTTP/1.1${CR}Content-Length: 3${CR}${CR}a" \
+    "1:TP/1.1${CR}${CR}GET /api/fib?n=20 HTTP/1.1${CR}" \
+    "4:POST /api/hash HTTP/1.1${CR}Transfer-Encoding: chunked${CR}${CR}1${CR}a${CR}" \
+    "3:b" \
+    "4:2${CR}bc${CR}0" \
+    "1:${CR}" \
+    "3:c" \
+    "4:${CR}${CR}GET /health HTTP/1.1${CR}Connection: close${CR}${CR}" \
+    "5:GET /nope HTTP/1.1${CR}${CR}" \
+    "5:" \
+    "2:GET /स्वास्थ्यम् HTTP/1.1${CR}${CR}")
+ABC='{"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}'
+M1_WANT='#2 HTTP/1.1 200 OK {"n":10,"fib":55}
+#1 HTTP/1.1 200 OK {"status":"ok"}HTTP/1.1 200 OK {"n":20,"fib":6765}
+#3 HTTP/1.1 200 OK '"$ABC"'
+#4 HTTP/1.1 200 OK '"$ABC"'HTTP/1.1 200 OK {"status":"ok"}
+#5 HTTP/1.1 404 Not Found {"error":404}
+#2 HTTP/1.1 200 OK {"स्थितिः":"कुशलम्"} बहुसम्पर्कः | सेविताः 8 | अस्वीकृताः 0'
+[ "$M1" = "$M1_WANT" ] || { echo "many connections, interleaved pieces: got"; echo "$M1"; exit 1; }
+# eight places: a ninth connection is refused (503) until one closes; a refused request (501) and an
+# HTTP/1.0 request end their own connection only; a freed place is used again
+M2=$(many "1:GET /hea" "2:GET /hea" "3:GET /hea" "4:GET /hea" "5:GET /hea" "6:GET /hea" "7:GET /hea" "8:GET /hea" \
+    "9:$H" \
+    "3:" \
+    "9:$H" \
+    "5:lth HTTP/1.1${CR}Transfer-Encoding: gzip${CR}${CR}" \
+    "8:lth HTTP/1.1${CR}${CR}" \
+    "5:$H" \
+    "1:lth HTTP/1.0${CR}${CR}" "1:$H" \
+    "2:lth HTTP/1.1${CR}${CR}" "7:lth HTTP/1.1${CR}${CR}" "6:lth HTTP/1.1${CR}${CR}" "4:lth HTTP/1.1${CR}${CR}")
+OK='HTTP/1.1 200 OK {"status":"ok"}'
+M2_WANT='#9 HTTP/1.1 503 Service Unavailable {"error":503}'"$OK"'
+#5 HTTP/1.1 501 Not Implemented {"error":501}
+#8 '"$OK"'
+#5 '"$OK"'
+#1 '"$OK$OK"'
+#2 '"$OK"'
+#7 '"$OK"'
+#6 '"$OK"'
+#4 '"$OK"' बहुसम्पर्कः | सेविताः 9 | अस्वीकृताः 1'
+[ "$M2" = "$M2_WANT" ] || { echo "many connections, eight places: got"; echo "$M2"; exit 1; }
+echo "✓ Many connections verified offline: requests arriving in pieces on five connections at once (a split request line, a split body, a split chunked body, pipelining) each answered on its own connection; a ninth connection refused with 503 while eight are open, and admitted once one closes"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"
