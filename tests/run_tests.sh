@@ -1,45 +1,42 @@
 #!/bin/sh
-# प्रवाह (Pravaha) — 100% Native Verification Suite (ZERO Python!)
+# प्रवाह (Pravaha) v0.2 — Native Sassembly v1.2.1 (.t1) Verification Suite (ZERO Python!)
 set -e
 
-ELF="build/pravaha.elf"
+ELF="build/pravaha_t1.elf"
+TDIR="/tmp/pravaha_v02_test_$$"
+trap 'rm -rf "$TDIR"' EXIT
+mkdir -p "$TDIR"
 
-# 1. Verify genuine ELF64 header
+# 1. Verify genuine ELF64 built by native Stage 1
 MAGIC=$(od -An -tx1 -N4 "$ELF" | tr -d ' \n')
 if [ "$MAGIC" != "7f454c46" ]; then
   echo "FAIL: expected ELF64 magic 7f454c46, got $MAGIC" >&2
   exit 1
 fi
-echo "✓ ELF64 header verified ($MAGIC)"
+echo "✓ Native Stage 1 ELF64 header verified ($MAGIC)"
 
-# 2. Execute natively on yantra-run
-OUT=$(yantra-run "$ELF" 2>&1)
-
-echo "$OUT" | grep -q "halt: Finisher { value: 21845, status: Some(0) }"
-echo "✓ Native RV64I execution exited cleanly (status 0)"
-
-# 3. Verify Microtask priority (fires BEFORE first HTTP 200 response!)
-L_MICRO=$(echo "$OUT" | grep -n '\[MICROTASK\] Promise/Callback #1 -> value=108' | head -n1 | cut -d: -f1)
-L_HTTP1=$(echo "$OUT" | grep -n '{"engine":"Pravaha"' | head -n1 | cut -d: -f1)
+# 2. Session 1: Microtask priority, Timers, Fib 55, Auth 401/200, 404 & SSD event-log persist
+OUT1=$(YANTRA_FILES="$TDIR" sassembly-run "$ELF" 2>&1)
+echo "$OUT1" | grep -q "halt: Finisher { value: 21845, status: Some(0) }"
+L_MICRO=$(echo "$OUT1" | grep -n 'सूक्ष्मकार्यम् 1 | 108' | head -n1 | cut -d: -f1)
+L_HTTP1=$(echo "$OUT1" | grep -n '200 | प्रवाहसज्जम्' | head -n1 | cut -d: -f1)
 if [ -z "$L_MICRO" ] || [ -z "$L_HTTP1" ] || [ "$L_MICRO" -ge "$L_HTTP1" ]; then
   echo "FAIL: microtask priority violated ($L_MICRO vs $L_HTTP1)" >&2
   exit 1
 fi
-echo "✓ Microtask #1 fired before Tick 1 HTTP request (line $L_MICRO < $L_HTTP1)"
+echo "$OUT1" | grep -q '200 | फिबोनैकी | 55'
+echo "$OUT1" | grep -q 'सूक्ष्मकार्यम् 2 | 55'
+echo "$OUT1" | grep -q '401 | अनाधिकृतम्'
+echo "$OUT1" | grep -q '200 | अधिकृतम्'
+echo "$OUT1" | grep -q '404 | अप्राप्तम्'
+echo "$OUT1" | grep -q 'सत्रम्: 1 | कुलनिवेदनानि: 6 | 4/1/1 | सूक्ष्म:2 | काल:2'
+[ -f "$TDIR/प्रवाहलेखः" ]
+echo "✓ Session 1 (native arm64): Microtasks, Timers, Auth 401/200, Fib 55 & 64B SSD log verified"
 
-# 4. Verify dynamic Fibonacci route + post-response microtask
-echo "$OUT" | grep -q '{"n":10,"fib":55}'
-echo "$OUT" | grep -q '\[MICROTASK\] Promise/Callback #2 -> value=55'
-echo "✓ GET /api/fib computed F(10)=55 + spawned post-response microtask"
-
-# 5. Verify Auth Middleware (401 without token, 200 with token 108) & 404 & Timers
-echo "$OUT" | grep -q 'HTTP/1.1 401 Unauthorized'
-echo "$OUT" | grep -q '{"access":"granted","role":"architect","auth":"karaka-verified"}'
-echo "$OUT" | grep -q 'HTTP/1.1 404 Not Found'
-echo "$OUT" | grep -q '\[TIMER\] setTimeout #1 fired at tick=2'
-echo "$OUT" | grep -q '\[TIMER\] setTimeout #2 fired at tick=4'
-echo "$OUT" | grep -q 'Total Reqs: 6 | 200 OK: 4 | 401 Auth: 1 | 404 Miss: 1 | Microtasks: 2 | Timers: 2'
-echo "✓ Auth 401/200, 404, Timers, and exact Event-Loop Telemetry verified"
+# 3. Session 2: Brand-new cold OS process -> reloads cumulative telemetry from SSD!
+OUT2=$(YANTRA_FILES="$TDIR" sassembly-run "$ELF" 2>&1)
+echo "$OUT2" | grep -q 'सत्रम्: 2 | कुलनिवेदनानि: 12 | 8/2/2 | सूक्ष्म:4 | काल:2'
+echo "✓ Session 2 (cold OS process): SSD telemetry reload verified (12 cumulative requests)"
 
 echo ""
-echo "ALL PRAVAHA NATIVE TESTS PASSED!"
+echo "ALL PRAVAHA v0.2 NATIVE (.t1) TESTS PASSED!"
