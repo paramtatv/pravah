@@ -513,7 +513,8 @@ has '{"नाम":"गीता \"x\" क😀","आयुः":30,"प्रक�
 has '{"naama":"a\u0009b\\c","aayuh":5,"prakaarah":3}' # an object; its inner "naama" is not the answer
 has '{"नाम":"x","आयुः":9,"प्रकारः":7}'                  # keys written as \u escapes; null
 has '{"नाम":"बाहर","आयुः":2,"प्रकारः":0}'               # members of an inner object are not top-level
-[ "$(printf '%s\n' "$FORM_RESP" | grep -a -c -F '{"नाम":"","आयुः":0,"प्रकारः":0}')" = "3" ]   # cut short; wrong kinds; not an object
+[ "$(printf '%s\n' "$FORM_RESP" | grep -a -c -F '{"नाम":"","आयुः":0,"प्रकारः":0}')" = "2" ]   # cut short; not an object
+has '{"नाम":"","आयुः":-3,"प्रकारः":0}'                    # a number where text was asked for; a number below zero
 has 'Set-Cookie: aagamanaani=1; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax'
 has '{"आगमनानि":1,"नाम":""}'
 has 'Set-Cookie: aagamanaani=42; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax'
@@ -524,6 +525,65 @@ has 'Set-Cookie: aagamanaani=; Path=/; Max-Age=0; SameSite=Lax'
 FORM_REPLAY=$(replay "" "$TEST_DIR/form.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/form.err" "$FORM_REPLAY"
 echo "✓ Request bodies and cookies verified (16 reqs): form fields in both scripts, JSON members (escapes, \\u keys, nesting, malformed input), cookies read, set and removed, exact replay"
+
+# 10. Nested JSON and numbers, multipart forms and uploads, signed cookies (examples/namaste.t1)
+N='http://127.0.0.1:18321'
+serve_app 18321 nest
+UP="$TEST_DIR/up.bin"
+printf 'PNG\000\001\002\r\n--not the boundary\r\nend' > "$UP"
+# multipart bodies written by hand: a quoted boundary and a file with an empty name; a body cut short
+printf -- '--x y\r\nContent-Disposition: form-data; name="shiirshakam"\r\n\r\nquoted\r\n--x y\r\ncontent-disposition: form-data; name="patram"; filename=""\r\n\r\n\r\n--x y--\r\n' > "$TEST_DIR/mp1.bin"
+printf -- '--B\r\nContent-Disposition: form-data; name="shiirshakam"\r\n\r\nwhole\r\n--B\r\nContent-Disposition: form-data; name="patram"; filename="a.txt"\r\n\r\ncut off he' > "$TEST_DIR/mp2.bin"
+CK='नमस्तेसेवायाःगुप्तकुञ्जी'   # the example's key
+hm() { sassembly-run build/pravaha_t1.elf hmac "$CK" "$1" 2>/dev/null; }
+NAME_PCT='%E0%A4%B0%E0%A4%BE%E0%A4%AE%20%E0%A4%B6%E0%A4%B0%E0%A5%8D%E0%A4%AE%E0%A4%BE'   # राम शर्मा
+S_NAME=$(hm 'satram=राम शर्मा'); S_0=$(hm 'kramah=0'); S_41=$(hm 'kramah=41'); S_42=$(hm 'kramah=42'); S_1=$(hm 'kramah=1')
+[ ${#S_NAME} = 64 ]
+S_UP=$(printf '%s' "$S_NAME" | tr 'a-f' 'A-F')
+NEST_RESP=$(curl -si -H "$J" -d '{"ग्राहकः":{"नाम":"राम","नगरम्":"काशी"},"वस्तूनि":[{"नाम":"आम्रम्","मूल्यम्":12.5,"गणना":2},{"नाम":"कदली","मूल्यम्":0.75,"गणना":4},{"मूल्यम्":1e1}],"अपचयः":-1.25}' "$N/क्रयः" \
+    --next -si -H "$J" -d '{"graahakah":{"naama":"Sita"},"vastuuni":[{"muulyam":3,"gananaa":3}],"apachayah":-10.005}' "$N/krayah" \
+    --next -si -H "$J" -d '{"वस्तूनि":[{"मूल्यम्":"12","गणना":2},{"मूल्यम्":1.999,"गणना":1E+2},{"मूल्यम्":250e-2,"गणना":2.5},7,[{"मूल्यम्":9}]],"ग्राहकः":{"नाम":{"नाम":"भीतर"}}}' "$N/क्रयः" \
+    --next -si -H "$J" -d '{"वस्तूनि":7,"ग्राहकः":"x","अपचयः":"-1"}' "$N/क्रयः" \
+    --next -si -H "$J" -d '{"ग्राहकः":{"नाम":"कटा","वस्तूनि":[{"मूल्यम्":5}]' "$N/क्रयः" \
+    --next -si -F 'शीर्षकम्=मम चित्रम् 100% & more' -F "पत्रम्=@$UP;type=image/png;filename=चित्रम्.png" "$N/पत्रदानम्" \
+    --next -si -F "patram=@$UP;filename=up.bin" -F 'shiirshakam=plain' "$N/patradaanam" \
+    --next -si -F 'शीर्षकम्=no file' "$N/पत्रदानम्" \
+    --next -si -H 'Content-Type: multipart/form-data; boundary="x y"' --data-binary "@$TEST_DIR/mp1.bin" "$N/patradaanam" \
+    --next -si -H 'Content-Type: multipart/form-data; boundary=B' --data-binary "@$TEST_DIR/mp2.bin" "$N/patradaanam" \
+    --next -si -d 'shiirshakam=a+form' "$N/patradaanam" \
+    --next -si "$N/प्रवेशः?नाम=$NAME_PCT" \
+    --next -si -H "Cookie: satram=$NAME_PCT.$S_NAME; kramah=41.$S_41" "$N/सत्रम्" \
+    --next -si -H "Cookie: kramah=42.$S_41; satram=$NAME_PCT.$S_NAME" "$N/satram" \
+    --next -si -H "Cookie: satram=$NAME_PCT%21.$S_NAME" "$N/satram" \
+    --next -si -H "Cookie: satram=41.$S_41" "$N/satram" \
+    --next -si -H "Cookie: satram=$NAME_PCT.$S_UP" "$N/satram" \
+    --next -si -H "Cookie: satram=$NAME_PCT.${S_NAME%?}" "$N/satram" \
+    --next -si -H "Cookie: satram=$NAME_PCT" "$N/satram" \
+    --next -si -H 'Connection: close' "$N/satram" | tr -d '\r')
+wait "$APP_PID"
+expect_codes "$NEST_RESP" "200 200 200 200 200 200 200 400 400 400 400 200 200 200 401 401 401 401 401 401" "nested JSON, multipart forms and signed cookies"
+has() { printf '%s\n' "$NEST_RESP" | grep -a -q -F -- "$1" || { echo "missing in the nested JSON / multipart / signed cookie responses: $1"; exit 1; }; }
+has '{"ग्राहकः":"राम","वस्तूनि":3,"अपचयः":-1.25,"योगः":36.75}'     # 25.00 + 3.00 + 10.00 - 1.25
+has '{"graahakah":"Sita","vastuuni":1,"apachayah":-10.00,"yogah":-1.00}'   # below a hundredth is dropped; below zero
+has '{"ग्राहकः":"","वस्तूनि":5,"अपचयः":0.00,"योगः":201.50}'        # text is not a price; 1.99 x 100; 2.5 is not a count
+has '{"ग्राहकः":"","वस्तूनि":0,"अपचयः":0.00,"योगः":0.00}'          # wrong kinds, and a body cut short (twice)
+[ "$(printf '%s\n' "$NEST_RESP" | grep -a -c -F '{"ग्राहकः":"","वस्तूनि":0,"अपचयः":0.00,"योगः":0.00}')" = "2" ]
+has '{"शीर्षकम्":"मम चित्रम् 100% & more","पत्रनाम":"चित्रम्.png","प्रकारः":"image/png","दैर्घ्यम्":31,"योगः":2269}'
+has '{"shiirshakam":"plain","patranaama":"up.bin","prakaarah":"application/octet-stream","dairghyam":31,"yogah":2269}'
+has '{"शीर्षकम्":"no file"}'
+has '{"shiirshakam":"quoted"}'       # a quoted boundary; an empty file name is no file
+has '{"shiirshakam":"whole"}'        # the part before the cut is read, the cut one is not
+has '{"shiirshakam":"a form"}'       # the same reader takes a urlencoded form
+has "Set-Cookie: satram=$NAME_PCT.$S_NAME; Path=/; HttpOnly; SameSite=Strict"
+has "Set-Cookie: kramah=0.$S_0; Path=/; HttpOnly; SameSite=Strict"
+has '{"नाम":"राम शर्मा","क्रमः":42}'
+has "Set-Cookie: kramah=42.$S_42; Path=/; HttpOnly; SameSite=Strict"
+has '{"naama":"राम शर्मा","kramah":1}'                              # an altered count is not believed
+has "Set-Cookie: kramah=1.$S_1; Path=/; HttpOnly; SameSite=Strict"
+[ "$(printf '%s\n' "$NEST_RESP" | grep -a -c -F '{"doshah":401}')" = "6" ]   # altered, another cookie's signature, upper case, short, unsigned, absent
+NEST_REPLAY=$(replay "" "$TEST_DIR/nest.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/nest.err" "$NEST_REPLAY"
+echo "✓ Nested JSON, multipart forms and signed cookies verified (20 reqs): members inside objects and lists, fractions, exponents and numbers below zero; uploads in both scripts, a quoted boundary, a cut body; signatures checked against HMAC-SHA256, six forgeries refused; exact replay"
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

@@ -32,6 +32,13 @@ All notable changes to **Pravaha** are documented in this file.
 - **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
 - **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
+### Added: nested JSON and full numbers, multipart forms, signed cookies
+- **Nested JSON:** `देहवस्तुप्रवेशः` and `देहसूचीप्रवेशः` step into an object or a list, `देहवस्तुनिर्गमः` steps out, `देहवस्तुमूलम्` returns to the whole body. In a list: `देहसूचीदैर्घ्यम्`, `देहसूच्यङ्गम्`, `देहसूच्यङ्कः`, `देहसूचीदशमाङ्कः`, `देहसूचीपाठः`.
+- **Numbers:** a sign, a fraction and an exponent are read. `देहवस्त्वङ्कः` now returns `-7` as its two's complement and reads `1e3` and `2.50e1`; it still answers the default for a number with a fraction left. `देहवस्तुदशमाङ्कः` reads a number scaled by a power of ten. `दशममानम्` and `दशमयुग्मम्` write a signed number with fraction digits. **Change:** a negative member used to give the default.
+- **Multipart forms:** `रूपाङ्कः` and `रूपपाठः` read `multipart/form-data` as well as urlencoded forms. `रूपपत्रम्` finds an uploaded file; `रूपपत्रनाम` and `रूपपत्रप्रकारः` give its name and type. The reader is a new module, `बहुखण्डः` (`src/bahukhanda.t1`).
+- **Signed cookies:** `मुद्राकुञ्जीस्थापनम्`, `स्मृतिचिह्नमुद्रितस्थापनम्`, `स्मृतिचिह्नमुद्रिताङ्कस्थापनम्`, `स्मृतिचिह्नमुद्रितपाठः`, `स्मृतिचिह्नमुद्रिताङ्कः`. HMAC-SHA256 over `name=value`, so a signature cannot be moved to another cookie. The framework now links `src/sha256.t1`.
+- **Example and tests:** four more routes in `examples/namaste.t1`, and a test section of 20 requests on both engines. The JSON number reader was checked against exact decimal arithmetic on 60,000 generated numbers, the multipart reader on 4,000 generated bodies, each also cut short at a random place.
+
 ### Added: form fields, JSON request bodies, cookies
 - **Form fields:** `रूपाङ्कः` and `रूपपाठः` read a body sent as `application/x-www-form-urlencoded`, under the Devanagari name or its Latin form, like the query readers.
 - **JSON request bodies:** `देहवस्त्वन्वेषणम्` (the kind of a top-level member), `देहवस्त्वङ्कः` (a number), `देहवस्तुपाठः` (text, with every escape, `\u` and surrogate pairs decoded to UTF-8). The reader is a new module, `वस्तुपठनम्` (`src/vastupathana.t1`). It reads top-level members only, and whole non-negative numbers of up to 18 digits. A body that is cut short or is not an object has no members.

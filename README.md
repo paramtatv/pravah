@@ -72,9 +72,13 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Which route | `प्राप्तमार्गः` (the number you registered, `०` if none), `विधिः`, `प्राप्तलिपिः` |
 | A Latin name of your own | `लातिननाम` name, Latin form: `स्वास्थ्यम्` answers as `health` in place of its transliteration. Declare before the routes that use the name |
 | Query | `प्रश्नाङ्कः` name, default → number. `प्रश्नपाठः` name, buffer → decoded text length |
-| Form fields | `रूपाङ्कः` name, default → number. `रूपपाठः` name, buffer → decoded text length. They read a body sent as `application/x-www-form-urlencoded`; with any other Content-Type there are no fields |
-| JSON request body | `देहवस्त्वन्वेषणम्` name → the kind of that top-level member (`०` absent, `१` text, `२` number, `३` object, `४` list, `५` true, `६` false, `७` null). `देहवस्त्वङ्कः` name, default → number. `देहवस्तुपाठः` name, buffer → decoded text length. A member is found under its Devanagari name or its Latin form |
+| Form fields | `रूपाङ्कः` name, default → number. `रूपपाठः` name, buffer → text length. They read a body sent as `application/x-www-form-urlencoded` or as `multipart/form-data`; with any other Content-Type there are no fields |
+| Uploaded files | `रूपपत्रम्` name → `१` when a multipart form carries a file under that field. The file's octets are then in the body from `रूपपत्रारम्भः`, `रूपपत्रदैर्घ्यम्` of them: read them with `देहवर्णः`. `रूपपत्रनाम` buffer and `रूपपत्रप्रकारः` buffer give the name and Content-Type the client sent. The name is the client's word: check it before using it as a path |
+| JSON request body | `देहवस्त्वन्वेषणम्` name → the kind of that member (`०` absent, `१` text, `२` number, `३` object, `४` list, `५` true, `६` false, `७` null). `देहवस्त्वङ्कः` name, default → whole number. `देहवस्तुदशमाङ्कः` name, digits, default → the number times ten to that power (`12.5` with `२` is `१२५०`). `देहवस्तुपाठः` name, buffer → decoded text length. A member is found under its Devanagari name or its Latin form |
+| Nested JSON | `देहवस्तुप्रवेशः` name steps into a member that is an object or a list; the readers then look there. `देहवस्तुनिर्गमः` steps back out, `देहवस्तुमूलम्` returns to the whole body. In a list: `देहसूचीदैर्घ्यम्`, `देहसूच्यङ्गम्` index → kind, `देहसूच्यङ्कः`, `देहसूचीदशमाङ्कः`, `देहसूचीपाठः`, and `देहसूचीप्रवेशः` index to step into an element. Up to 32 levels |
+| Numbers below zero | a reader returns one as its two's complement, so adding it subtracts; `अङ्कऋणम्` is `१` after reading one. Comparisons in Sassembly are unsigned, so test `अङ्कऋणम्` rather than comparing with zero. `दशममानम्` / `दशमयुग्मम्` value, digits write such a number back with its sign and that many fraction digits |
 | Cookies | read: `स्मृतिचिह्नाङ्कः` name, default → number; `स्मृतिचिह्नपाठः` name, buffer → length. Set: `स्मृतिचिह्नस्थापनम्` name, text, length, age, flags; `स्मृतिचिह्नाङ्कस्थापनम्` name, number, age, flags; `स्मृतिचिह्नलोपः` name. Age is `Max-Age` in seconds (`०`: until the browser closes). Flags add up: `१` HttpOnly, `२` Secure, `४` SameSite=Strict (otherwise Lax). The value is percent-encoded and the path is `/` |
+| Signed cookies | `मुद्राकुञ्जीस्थापनम्` key, length once, then `स्मृतिचिह्नमुद्रितस्थापनम्` / `स्मृतिचिह्नमुद्रिताङ्कस्थापनम्` to set and `स्मृतिचिह्नमुद्रितपाठः` / `स्मृतिचिह्नमुद्रिताङ्कः` to read. The cookie is `<value>.<HMAC-SHA256 of "name=value" in hex>`. After a read, `मुद्राशुद्धा` is `१` only when the cookie was there and its signature is good; otherwise nothing is returned. A signed value is at most 512 octets |
 | Request headers | `शीर्षान्वेषणम्`, `शीर्षाङ्कः` (the header name is ASCII, packed eight octets per word) |
 | The raw request | `निवेदनवर्णः` position; the target is `लक्ष्यआरम्भः` to `लक्ष्यअन्तः` |
 | Body | `देहदैर्घ्यम्`, `देहवर्णः` index, `देहाङ्कः` |
@@ -91,19 +95,20 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method, `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over 65,536 octets, `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
-Limits to know: a request body, and a response the application writes without streaming, are each at most 65,536 octets. A file can be longer: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory and there are no `Range` requests. gzip is DEFLATE with hash chains, lazy matching and a Huffman code built per block: the 27,092-octet test file becomes 1,186 octets, a 342,455-octet one 23,788 (`gzip -6`: 23,730), and 56,298 octets of this repository's Markdown and source 17,300 (`gzip -6`: 17,177). It costs instructions: about 51 million to compress that 56 KB under the emulator. A form, JSON body or cookie is read in place from the request, so each lookup scans it again; that is cheap at these sizes (a body is at most 65,536 octets). The JSON reader finds top-level members of an object: text (all escapes, `\u` and surrogate pairs included), non-negative whole numbers of up to 18 digits, and the kind of anything else. It does not walk into nested objects or lists, and reads no fractions, exponents or negative numbers; ask for the member's kind and read `देहवर्णः` yourself for those. There is no multipart form parsing. Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
+Limits to know: a request body, and a response the application writes without streaming, are each at most 65,536 octets. A file can be longer: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory and there are no `Range` requests. gzip is DEFLATE with hash chains, lazy matching and a Huffman code built per block: the 27,092-octet test file becomes 1,186 octets, a 342,455-octet one 23,788 (`gzip -6`: 23,730), and 56,298 octets of this repository's Markdown and source 17,300 (`gzip -6`: 17,177). It costs instructions: about 51 million to compress that 56 KB under the emulator. A form, JSON body or cookie is read in place from the request, so each lookup scans it again; that is cheap at these sizes (a body is at most 65,536 octets). The JSON reader builds nothing in memory: it finds a member or a list element where it lies, so stepping through a list of n elements one by one costs n scans of that list. It reads text (all escapes, `\u` and surrogate pairs included) and numbers with a sign, a fraction and an exponent, up to 9,223,372,036,854,775,800 either way. Sassembly has no fractions, so a number is read as a whole number or scaled by a power of ten that you choose. The reader finds values; it does not reject a body for being malformed elsewhere. A multipart field or file is read between its boundaries as sent; a field name is matched between its quotes, and `filename*=` is not read. An upload is bounded by the body limit, so 65,536 octets with its form around it. A signed cookie does not expire on the server: the runtime gives a program no clock, so an old cookie the client kept stays valid until you change the key. Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
 
 ---
 
 ## What is in the repository
 
-The framework is four modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/seva.t1`, 4,531 lines). Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is five modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/seva.t1`, 5,663 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
 | `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
 | `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with hash chains, lazy matching and per-block Huffman codes; CRC-32 |
-| `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a top-level member, decodes a string, reads a number |
+| `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a member or a list element, decodes a string, reads a number |
+| `बहुखण्डः` | `src/bahukhanda.t1` | Reads a `multipart/form-data` body: finds a part by its field name |
 | `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, cookies, JSON, responses, static files, `ETag` |
 | `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
 | `कोषसेतुः` | `src/kosha_bridge.t1` | Reads KoshaDB page files from a shared directory, checks CRC-32C and row visibility |
@@ -188,8 +193,8 @@ From `make bench` on one Apple M5 Max (Darwin arm64). These are single runs, not
 | Peak resident memory of that process | `2.5 MB` | `44.4 MB` |
 | Cold process start + 100-case fuzz of the framework, 20 runs | `0.09 s` total | not measured |
 | 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.22 s` | not measured |
-| Compile the 10 source files to an ELF | `2.7 s` | not applicable |
-| Sizes | `176.4 KB` ELF, `161.7 KB` server ELF, `3.5 MB` translated host image | — |
+| Compile the 11 source files to an ELF | `3.0 s` | not applicable |
+| Sizes | `196.0 KB` ELF, `181.3 KB` server ELF, `3.5 MB` translated host image | — |
 
 How to read this:
 
@@ -241,6 +246,7 @@ What `make test` checks:
 7. The framework: the example application over 13 requests in both scripts, exact replay, pipelining, HTTP/1.0 close, and the `413`, `501` and `431` refusals. Then path parameters, chunked request bodies (extension, trailer, pipelining, `400` and `413` refusals) and `Expect: 100-continue`.
 8. Static files over 18 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own file limit: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`.
 9. Request bodies and cookies over 16 requests: form fields in both scripts, a repeated field, a body that is not a form; JSON members with escapes, `\u` keys, nesting, and three malformed or mistyped bodies; cookies read, set with attributes and removed; exact replay.
+10. Nested JSON, multipart forms and signed cookies over 20 requests: members inside objects and lists, fractions, exponents and numbers below zero; an upload in both scripts, a quoted boundary, a file with no name, a body cut short; signed cookies checked against Pravaha's own HMAC-SHA256, and six forgeries refused (altered value, another cookie's signature, upper-case digits, a short signature, no signature, no cookie); exact replay.
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 
@@ -266,7 +272,6 @@ Done:
 Next in this repository:
 
 - Per-connection state in the framework, ready for a socket device that serves many clients
-- Multipart forms, nested JSON values, signed cookies
 
 Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository):
 
