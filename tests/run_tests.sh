@@ -358,6 +358,45 @@ CKH_RESP=$(raw_session 18316 ckh $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTr
 expect_codes "$CKH_RESP" "413" "a chunk past the body limit"
 echo "✓ Path parameters, chunked request bodies (extension, trailer, pipelining, 400 / 413 refusals) and Expect: 100-continue verified"
 
+# 8. Static files (the rest-of-path route /files/..., /पत्राणि/...) and gzip
+PUB="$TEST_DIR/public"; mkdir -p "$PUB/sub"
+printf '<!doctype html><title>प्रवाह</title><p>नमस्ते</p>\n' > "$PUB/index.html"
+printf 'nested index\n' > "$PUB/sub/index.html"
+for i in $(seq 1 400); do printf 'प्रवाह serves line %s of this file; नमस्ते\n' "$i"; done > "$PUB/big.txt"
+head -c 3000 /dev/urandom > "$PUB/rand.bin"
+head -c 70000 /dev/zero | tr '\0' x > "$PUB/huge.txt"
+printf 'hidden\n' > "$PUB/.secret"
+live "$TEST_DIR" "$TEST_DIR/st.log" 18317 build/pravaha_tcp.elf > "$TEST_DIR/st.out" 2> "$TEST_DIR/st.err" &
+PID6=$!
+wait_listen "$TEST_DIR/st.err"
+S='http://127.0.0.1:18317'; O="$TEST_DIR/st"
+curl -s -D "$O.h1" -o "$O.r1" "$S/files/" \
+    --next -s -D "$O.h2" -o "$O.r2" "$S/files/sub" \
+    --next -s -D "$O.h3" -o "$O.r3" "$S/पत्राणि/big.txt" \
+    --next -s -D "$O.h4" -o "$O.r4" -H 'Accept-Encoding: gzip, br' "$S/files/big.txt" \
+    --next -s -D "$O.h5" -o "$O.r5" -H 'Accept-Encoding: gzip' "$S/files/rand.bin" \
+    --next -s -D "$O.h6" -o "$O.r6" "$S/files/huge.txt" \
+    --next -s -D "$O.h7" -o "$O.r7" "$S/files/.secret" \
+    --next -s -D "$O.h8" -o "$O.r8" "$S/files/nope.txt" \
+    --next -s -D "$O.h9" -o "$O.r9" --path-as-is "$S/files/../प्रवाहकुञ्जी" \
+    --next -s -D "$O.h10" -o "$O.r10" -H 'Connection: close' "$S/files"
+wait "$PID6"
+ST_CODES=$(for i in 1 2 3 4 5 6 7 8 9 10; do head -n 1 "$O.h$i"; done)
+expect_codes "$ST_CODES" "200 200 200 200 200 500 404 404 403 200" "static files"
+cmp -s "$O.r1" "$PUB/index.html"; cmp -s "$O.r10" "$PUB/index.html"; cmp -s "$O.r2" "$PUB/sub/index.html"
+cmp -s "$O.r3" "$PUB/big.txt"; cmp -s "$O.r5" "$PUB/rand.bin"
+grep -a -q 'Content-Type: text/html; charset=utf-8' "$O.h1"
+grep -a -q 'Content-Type: application/octet-stream' "$O.h5"
+grep -a -q 'Vary: Accept-Encoding' "$O.h3"
+if grep -a -q 'Content-Encoding' "$O.h3" "$O.h5"; then echo "FAIL: compressed without being asked, or a binary type" >&2; exit 1; fi
+# the gzip response: says so, is smaller, and a real gunzip gives back the file
+grep -a -q 'Content-Encoding: gzip' "$O.h4"
+[ "$(wc -c < "$O.r4")" -lt "$(wc -c < "$PUB/big.txt")" ]
+gunzip -c < "$O.r4" | cmp -s - "$PUB/big.txt"
+ST_REPLAY=$(replay "$TEST_DIR" "$TEST_DIR/st.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/st.err" "$ST_REPLAY"
+echo "✓ Static files verified: index files, both scripts, content types, 404 / 403 / dotfile refusals, 500 over the size limit; gzip checked with gunzip ($(wc -c < "$PUB/big.txt" | tr -d ' ') -> $(wc -c < "$O.r4" | tr -d ' ') octets); exact replay"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"

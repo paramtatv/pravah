@@ -23,6 +23,12 @@ All notable changes to **Pravaha** are documented in this file.
 - **Streamed responses:** `स्रावणम्`. Chunked transfer coding for HTTP/1.1, plain octets and a closed connection for HTTP/1.0, headers only for `HEAD`.
 - **`निवेदनवर्णः`, `लक्ष्यआरम्भः`, `लक्ष्यअन्तः`** (the raw request), **`शब्दलेखः`, `शब्दमानम्`, `नाममानम्`** (ASCII and name values), **`निवेशः`** (offline input from memory), **`प्रेषितगणः`** (octets sent).
 
+### Added: static files, rest-of-path routes, gzip
+- **`०` as the last segment of a route name** takes the rest of the path (parameter `०`).
+- **`पत्रोत्तरम्`** serves a file from the granted file root: `index.html` for a directory, Content-Type from the extension, `404` for a missing file or a name that starts with a dot, `500` for a file over 65,536 octets (the runtime reads a file whole). The built-in server serves `public/` at `/files/...` and `/पत्राणि/...`.
+- **`पाठप्रकारः`** now selects among twelve content types.
+- **`सङ्कोचः` (`src/sankocha.t1`):** gzip written in `.t1`: DEFLATE with the fixed Huffman code and a hash table of three-octet matches, CRC-32. The framework compresses a text response of 256 octets or more when the client sends `Accept-Encoding: gzip` and the result is smaller, and sends `Vary: Accept-Encoding`. The tests check the output with `gunzip`.
+
 ### Added to the framework after the port
 - **Path parameters:** a digit `१`..`९` as a segment of a route name matches any one non-empty segment. `मार्गाङ्गाङ्कः`, `मार्गाङ्गमानम्`, `मार्गाङ्गदैर्घ्यम्`, `मार्गाङ्गवर्णः` read it. Nine per route.
 - **Both scripts are tried for every request**, so `/janah/राम` and `/जनः/sita` match. Before, a path with any non-ASCII octet was matched against Devanagari route names only.

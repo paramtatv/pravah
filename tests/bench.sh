@@ -9,12 +9,12 @@ echo "What this measures: cold process start of small programs, and one sequenti
 echo "keep-alive client on loopback. It does NOT measure server throughput under"
 echo "concurrent load (the runtime accepts one TCP client per run)."
 echo "Host             : $(uname -s) $(uname -m)"
-echo "Source           : $(cat src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/seva.t1 src/sevaka.t1 src/pravaha.t1 | wc -l | tr -d ' ') lines (8 .t1 modules) + $(wc -l < src/pravaha_tcp.t1 | tr -d ' ') lines server entry point"
+echo "Source           : $(cat src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/seva.t1 src/sevaka.t1 src/pravaha.t1 | wc -l | tr -d ' ') lines (9 .t1 modules) + $(wc -l < src/pravaha_tcp.t1 | tr -d ' ') lines server entry point"
 echo "Stage 1 ELF64    : $(wc -c < build/pravaha_t1.elf | tr -d ' ') bytes (runtime) | $(wc -c < build/pravaha_tcp.elf | tr -d ' ') bytes (keep-alive TCP server)"
 
 echo ""
-echo "--- 1. Compile 8 modules to an RV64 ELF (sassembly-build) ---"
-/usr/bin/time -p sassembly-build --entry प्रवाहः मुख्यम् -o build/pravaha_t1.elf src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/seva.t1 src/sevaka.t1 src/pravaha.t1 2>&1 | grep -E "^(real|user|sys)"
+echo "--- 1. Compile 9 modules to an RV64 ELF (sassembly-build) ---"
+/usr/bin/time -p sassembly-build --entry प्रवाहः मुख्यम् -o build/pravaha_t1.elf src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/seva.t1 src/sevaka.t1 src/pravaha.t1 2>&1 | grep -E "^(real|user|sys)"
 
 BENCH_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v06_bench.XXXXXX")
 trap 'rm -rf "$BENCH_DIR"' EXIT
