@@ -41,9 +41,8 @@ Measured head-to-head on **Apple M5 Max (macOS arm64)** running the exact same 6
 
 ### Architectural Scope & Fairness Note
 To keep engineering comparisons transparent and apples-to-apples:
-- **What Pravaha excels at today:** Sub-5 ms cold start (`18×` faster than Node.js), `11.4 KB` compiled binary, `4.6 KB` memory footprint, authentic Node.js microtask-before-macrotask event-loop semantics, zero GC jitter, and zero third-party `node_modules` supply-chain risk.
-- **What Node.js does that Pravaha v0.1 does not yet implement:** Native kernel `kqueue`/`epoll`/`io_uring` socket multiplexing, TLS/HTTPS (`OpenSSL`), HTTP/2 & WebSockets, full filesystem/streams API, and the massive npm ecosystem.
-- **How Pravaha bridges real HTTP today:** `tools/pravaha_cli.py serve --port 8080` binds a real localhost HTTP server and dispatches every incoming request straight through the compiled RV64I ELF64 router & auth middleware on `YantraMachine`.
+- **Guest vs. Host Measurement:** Pravaha's `4.18 ms` cold boot and `~4.6 KB` static RAM measure the **RV64I ELF64 guest inside an already-running Python + `wasmtime` process**, whereas Node.js's `76.78 ms` and `38.8 MB` RSS measure a **full cold OS process spawn**.
+- **Current v0.1 Scope:** Pravaha v0.1 runs an **in-memory simulated UART event loop** (with real localhost HTTP bridged via Python in `pravaha_cli.py serve`). It does **not yet** implement native kernel `kqueue`/`epoll`/`io_uring` sockets, TLS, HTTP/2, WebSockets, or multi-core worker pools. Closing each of those gaps step by step is the core focus of Milestones v0.2–v0.6 in the Enterprise Roadmap below.
 
 ---
 
@@ -103,28 +102,46 @@ curl -H "X-Auth-Token: 108" http://127.0.0.1:8080/api/admin # -> 200 OK Granted!
 
 ---
 
-## Future Roadmap: Reimagining Backend Runtimes for the Agentic & AI-Native Era
+## Future Roadmap: Stepwise Enterprise Readiness → Agentic & AI-Native Backend Scale
 
-Modern backend runtimes (`Node.js`, `Python`, `JVM`) were designed for human-maintained request/response websites — carrying heavy JITs, multi-hundred-megabyte containers, unpredictable GC pauses, and sprawling dependency trees (`node_modules`) that are prime targets for AI-driven supply-chain attacks.
+Pravaha **v0.1** proves Node.js's core event-loop model (Microtasks before Macrotasks, Timers, Auth Middleware, HTTP/1.1 JSON routing) in an `11.4 KB` pure-Sassembly ELF64 binary — but today it executes inside a simulated UART VM with localhost HTTP bridged through Python (`pravaha_cli.py serve`).
 
-**Pravaha** aims to pioneer the **Agentic, Zero-Bloat, AI-Native Backend Runtime** across four phases:
+To become a truly scalable, production-grade Node.js replacement — and then advance backend runtimes for the **Agentic & AI-Native** era — development follows a strict milestone-gated engineering ladder:
 
-### Phase 1 — Production Native Networking & Core Runtime
-- **Direct OS Async I/O (`अवरोधरहित-जालम्`):** Native `io_uring` (Linux) and `kqueue` (macOS) socket loops without C/libuv overhead, plus TLS 1.3, HTTP/2, WebSockets, and Server-Sent Events (SSE) for real-time AI token streaming.
-- **Native Zero-Copy IPC Bridge to [KoshaDB](https://github.com/paramtatv/kosha):** Connect Pravaha backend handlers directly to KoshaDB MVCC heap pages over shared memory — eliminating JSON serialization & TCP loopback overhead between app server and database!
+### Milestone v0.2 — Native OS Syscalls & Standalone Host Runtime (Eliminate Python Bridge)
+- **Standalone Native Execution:** Run compiled Pravaha binaries directly on native host OS / `yantra-host` with zero Python or Wasmtime wrapper in the request hot path.
+- **POSIX / OS Syscall Layer (`प्रणाली-आह्वानम्`):** Direct non-blocking `socket`, `bind`, `listen`, `accept`, `read`, `write`, `close`, environment variables, CLI args, and hardware monotonic clock timers (`clock_gettime`) replacing simulated ticks.
+- **Native `.prv` → Sassembly Compiler:** Move script compilation out of Python into a self-hosted Sassembly toolchain.
 
-### Phase 2 — Agentic & MCP-First Backend Architecture
-- **Dual HTTP + Native MCP Endpoints (`संपर्क-सेतु`):** Every Pravaha route automatically compiles into both a REST/JSON endpoint *and* a typed **Model Context Protocol (MCP)** tool with machine-verifiable schemas and rate/budget limits — making every backend instantly callable by autonomous AI agents.
-- **Sub-Millisecond Micro-Isolates for Untrusted AI Code (`सूक्ष्म-कोष्ठकम्`):** With `4 ms` cold starts and `~11 KB` binaries, spin up thousands of isolated, memory-safe RV64/WASM sandboxes per server to execute AI-generated agent tools safely without Docker container lag.
-- **Built-In Multi-Agent Workflow Orchestrator:** First-class durable event-loop primitives for agent retries, human-in-the-loop pause/resume, and fan-out/fan-in swarm coordination.
+### Milestone v0.3 — Kernel Async I/O Reactor (`io_uring` / `kqueue` / `epoll`) & Zero-Copy HTTP/1.1
+- **True C100K Event Reactor:** Replace the in-memory macrotask queue with real kernel readiness/completion queues (`io_uring` on Linux, `kqueue` on macOS, `IOCP` on Windows) for tens of thousands of concurrent connections.
+- **Zero-Copy Streaming HTTP/1.1 Parser:** Full RFC 9112 parser in Sassembly supporting persistent keep-alive connections, chunked transfer encoding, streaming request/response bodies, query strings, headers, and automatic backpressure.
+- **Async File & Stream I/O (`धारा-प्रवाहः`):** Non-blocking disk reads/writes, static asset serving (`sendfile`), and composable backpressure streams.
 
-### Phase 3 — Supply-Chain Immunity & Grammar-Verified Security
-- **Zero-`node_modules` Verified Standard Library:** Cryptographically signed, zero-ambiguity Sassembly modules covering HTTP, crypto, JSON, JWT, and vector math — eliminating npm typo-squatting and prototype-pollution exploits.
-- **Compile-Time Capability & Kāraka Enforcement:** Every route handler declares explicit read (`त्`) vs write (`य्`) capabilities verified by `Sadhana` at compile time — stopping SSRF, path traversal, and unauthorized memory writes before the server even starts.
+### Milestone v0.4 — Production Protocols (TLS 1.3, HTTP/2, WebSockets, SSE) & Verified Stdlib
+- **Modern Transport Stack:** Native TLS 1.3 termination, HTTP/2 multiplexing, full-duplex WebSockets, and Server-Sent Events (SSE) for real-time token streaming.
+- **Zero-`node_modules` Signed Standard Library:** Memory-safe, zero-dependency Sassembly modules for JSON parsing/serialization, UTF-8, cryptographic hashing/JWT/HMAC, URL routing, and structured logging — eliminating npm supply-chain & prototype-pollution exploits.
 
-### Phase 4 — Deterministic Replay & Unified Edge-to-Cloud Compute
-- **Time-Travel Production Debugging (`प्रवाह-पुनरावृत्तिः`):** Record lightweight event-loop tick logs and deterministically replay exact production crashes or AI agent edge-cases locally on `Yantra`.
-- **Write Once, Run Anywhere:** Deploy the exact same `~15 KB–25 MB` Pravaha binary across bare-metal cloud servers, Cloudflare-style edge POPs, browser WebWorkers, and local AI developer laptops.
+### Milestone v0.5 — Multi-Core Worker Scaling & Zero-Copy KoshaDB IPC (`बहुकेन्द्र-प्रवाहः`)
+- **Multi-Core `SO_REUSEPORT` Worker Pool:** True shared-nothing multi-core scaling across all CPU cores (matching Go / Bun / Node Cluster) with graceful `SIGTERM` connection draining and zero-downtime restarts.
+- **Zero-Copy Shared-Memory Bridge to [KoshaDB](https://github.com/paramtatv/kosha):** Direct IPC between Pravaha HTTP handlers and KoshaDB MVCC pages — eliminating TCP loopback and JSON serialization overhead between app server and database.
+- **Production Resilience Primitives:** Native timeouts, circuit breakers, token-bucket rate limiting, and per-route memory budgets.
+
+### Milestone v0.6 — Enterprise Security, Fuzzing & Load-Test Certification (`उद्यम-सुरक्षा`)
+- **Compile-Time Kāraka Capability Sandboxing:** Enforce read-only (`त्`), write-target (`य्`), filesystem, and outbound network allowlists at compile time to block SSRF and path traversal before deployment.
+- **Observability & Hardening:** OpenTelemetry distributed tracing, Prometheus `/metrics`, continuous fuzzing of the HTTP/JSON/TLS parsers, and reproducible `wrk`/`oha` 100K+ RPS head-to-head load benchmarks against Node.js, Fastify, Bun, and Go.
+
+### Milestone v1.0 (Enterprise GA) — Production Certification
+- Production-hardened single-binary Linux/macOS/container releases, drop-in systemd/Kubernetes health & shutdown integration, and long-term ABI stability.
+
+---
+
+### Post-v1.0 (v1.5+): Reimagining Backend Runtimes for the Agentic & AI-Native Era
+Built *on top of* the multi-core, TLS-secured, kernel-async v1.0 enterprise core:
+- **Dual HTTP + Native MCP Route Compilation (`संपर्क-सेतु`):** Every route automatically exposes both a REST/SSE endpoint *and* a typed **Model Context Protocol (MCP)** tool with machine-verifiable schemas and spend/rate budgets.
+- **Sub-Millisecond Micro-Isolates for Untrusted AI Code (`सूक्ष्म-कोष्ठकम्`):** Spin up thousands of isolated, memory-safe RV64/WASM sandboxes per host to execute AI-generated agent tools safely without Docker cold-start lag.
+- **Durable Multi-Agent Workflow Primitives:** Native event-loop state machines for retries, human-in-the-loop pause/resume, and fan-out/fan-in agent swarms.
+- **Deterministic Tick-Log Replay (`प्रवाह-पुनरावृत्तिः`):** Record lightweight event logs and deterministically replay production incidents or agent edge cases locally on `Yantra`.
 
 ### Join the Sanskrit Systems Stack
 Pravaha pairs directly with **[KoshaDB](https://github.com/paramtatv/kosha)** (our Postgres-inspired Sanskrit database) and **[Sassembly](https://paramtatva.org)** — 100% open source and commercial-friendly. Build with us!
