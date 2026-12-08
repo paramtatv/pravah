@@ -482,6 +482,49 @@ cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r4" "$PUB/big.txt"
 echo "✓ File limit verified: a file of exactly पत्रसीमा octets is served, longer ones are 500, and the server carries on"
 export YANTRA_STEPS=100000000
 
+# 9. Request bodies and cookies (examples/namaste.t1): form fields, JSON members, cookies read and set
+F='http://127.0.0.1:18320'
+serve_app 18320 form
+J='Content-Type: application/json'
+FORM_RESP=$(curl -si -d 'naama=राम+शर्मा&aayuh=42' "$F/prapatram" \
+    --next -si --data-urlencode 'नाम=सीता & गीता = 100%' --data-urlencode 'आयुः=7' "$F/प्रपत्रम्" \
+    --next -si -d 'aayuh=9&naama=a%2Bb%22c&naama=second' "$F/prapatram" \
+    --next -si -H 'Content-Type: text/plain' -d 'naama=x&aayuh=1' "$F/prapatram" \
+    --next -si -H "$J" -d '{"नाम":"गीता \"x\" क😀","आयुः":30,"सूची":[1,{"a":"]"}]}' "$F/वस्तु" \
+    --next -si -H "$J" -d '{ "aayuh" : 5 , "naama" : "a\tb\\c" , "suuchii" : {"naama":"inner"} }' "$F/vastu" \
+    --next -si -H "$J" -d '{"नाम":"x","आयुः":9,"सूची":null}' "$F/वस्तु" \
+    --next -si -H "$J" -d '{"अन्यत्":{"नाम":"भीतर","आयुः":1},"नाम":"बाहर","आयुः":2}' "$F/वस्तु" \
+    --next -si -H "$J" -d '{"नाम":' "$F/वस्तु" \
+    --next -si -H "$J" -d '{"आयुः":-3,"नाम":17}' "$F/वस्तु" \
+    --next -si -H "$J" -d '["नाम","आयुः"]' "$F/वस्तु" \
+    --next -si "$F/आगमनम्" \
+    --next -si -H 'Cookie: x=1; aagamanaani=41; y=2' "$F/aagamanam?naama=राम%20%3B%3D" \
+    --next -si -H 'Cookie: naama=%E0%A4%B0%E0%A4%BE%E0%A4%AE%20%3B%3D;aagamanaani=7' "$F/आगमनम्" \
+    --next -si -H 'Cookie: xaagamanaani=5; aagamanaani' "$F/aagamanam" \
+    --next -si -H 'Connection: close' "$F/विस्मरणम्" | tr -d '\r')
+wait "$APP_PID"
+expect_codes "$FORM_RESP" "200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200" "forms, JSON bodies and cookies"
+has() { printf '%s\n' "$FORM_RESP" | grep -a -q -F -- "$1" || { echo "missing in the form/JSON/cookie responses: $1"; exit 1; }; }
+has '{"naama":"राम शर्मा","aayuh":42}'
+has '{"नाम":"सीता & गीता = 100%","आयुः":7}'
+has '{"naama":"a+b\"c","aayuh":9}'                   # the first of two fields with one name
+has '{"naama":"","aayuh":0}'                          # not a form: no fields
+has '{"नाम":"गीता \"x\" क😀","आयुः":30,"प्रकारः":4}'      # escapes and a surrogate pair; a list
+has '{"naama":"a\u0009b\\c","aayuh":5,"prakaarah":3}' # an object; its inner "naama" is not the answer
+has '{"नाम":"x","आयुः":9,"प्रकारः":7}'                  # keys written as \u escapes; null
+has '{"नाम":"बाहर","आयुः":2,"प्रकारः":0}'               # members of an inner object are not top-level
+[ "$(printf '%s\n' "$FORM_RESP" | grep -a -c -F '{"नाम":"","आयुः":0,"प्रकारः":0}')" = "3" ]   # cut short; wrong kinds; not an object
+has 'Set-Cookie: aagamanaani=1; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax'
+has '{"आगमनानि":1,"नाम":""}'
+has 'Set-Cookie: aagamanaani=42; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax'
+has 'Set-Cookie: naama=%E0%A4%B0%E0%A4%BE%E0%A4%AE%20%3B%3D; Path=/; HttpOnly; Secure; SameSite=Strict'
+has '{"आगमनानि":8,"नाम":"राम ;="}'
+has '{"aagamanaani":1,"naama":""}'                    # a longer cookie name and a bare name are not it
+has 'Set-Cookie: aagamanaani=; Path=/; Max-Age=0; SameSite=Lax'
+FORM_REPLAY=$(replay "" "$TEST_DIR/form.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/form.err" "$FORM_REPLAY"
+echo "✓ Request bodies and cookies verified (16 reqs): form fields in both scripts, JSON members (escapes, \\u keys, nesting, malformed input), cookies read, set and removed, exact replay"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"

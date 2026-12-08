@@ -32,6 +32,15 @@ All notable changes to **Pravaha** are documented in this file.
 - **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
 - **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
+### Added: form fields, JSON request bodies, cookies
+- **Form fields:** `रूपाङ्कः` and `रूपपाठः` read a body sent as `application/x-www-form-urlencoded`, under the Devanagari name or its Latin form, like the query readers.
+- **JSON request bodies:** `देहवस्त्वन्वेषणम्` (the kind of a top-level member), `देहवस्त्वङ्कः` (a number), `देहवस्तुपाठः` (text, with every escape, `\u` and surrogate pairs decoded to UTF-8). The reader is a new module, `वस्तुपठनम्` (`src/vastupathana.t1`). It reads top-level members only, and whole non-negative numbers of up to 18 digits. A body that is cut short or is not an object has no members.
+- **Cookies:** `स्मृतिचिह्नाङ्कः` and `स्मृतिचिह्नपाठः` read the `Cookie` header; `स्मृतिचिह्नस्थापनम्`, `स्मृतिचिह्नाङ्कस्थापनम्` and `स्मृतिचिह्नलोपः` write `Set-Cookie` with `Path=/`, an optional `Max-Age`, `HttpOnly`, `Secure` and `SameSite` (Lax unless Strict is asked for). Values are percent-encoded on the way out and decoded on the way in.
+- **Example and tests:** four new routes in `examples/namaste.t1`, and a test section of 16 requests on both engines.
+
+### Fixed
+- **Control characters in JSON text were all written as `\u0000`.** The two hex digits were added outside the call that writes them. A tab is now `\u0009`.
+
 ### Added to the framework after the port
 - **Path parameters:** a digit `१`..`९` as a segment of a route name matches any one non-empty segment. `मार्गाङ्गाङ्कः`, `मार्गाङ्गमानम्`, `मार्गाङ्गदैर्घ्यम्`, `मार्गाङ्गवर्णः` read it. Nine per route.
 - **Both scripts are tried for every request**, so `/janah/राम` and `/जनः/sita` match. Before, a path with any non-ASCII octet was matched against Devanagari route names only.

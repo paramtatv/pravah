@@ -4,7 +4,7 @@
 # Build outputs (build/) are generated from src/ and are not committed.
 
 # The built-in server (src/sevaka.t1) is an application on the framework (src/lipi.t1, src/seva.t1)
-LIB_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/seva.t1 src/sevaka.t1
+LIB_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/seva.t1 src/sevaka.t1
 T1_SRCS  := $(LIB_SRCS) src/pravaha.t1
 T1_ELF   := build/pravaha_t1.elf
 TCP_SRCS := $(LIB_SRCS) src/pravaha_tcp.t1
@@ -26,7 +26,7 @@ REPLAY = YANTRA_STEPS=$(STEPS) yantra-run --files $(PWD)/$(DATA_DIR)
 endif
 
 # Framework (प्रवाहसेवा): what an application links against
-FW_SRCS  := src/lipi.t1 src/sankocha.t1 src/seva.t1
+FW_SRCS  := src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/seva.t1
 APP      ?= examples/namaste.t1
 APP_ELF  := build/$(basename $(notdir $(APP))).elf
 

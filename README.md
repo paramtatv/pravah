@@ -72,6 +72,9 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Which route | `प्राप्तमार्गः` (the number you registered, `०` if none), `विधिः`, `प्राप्तलिपिः` |
 | A Latin name of your own | `लातिननाम` name, Latin form: `स्वास्थ्यम्` answers as `health` in place of its transliteration. Declare before the routes that use the name |
 | Query | `प्रश्नाङ्कः` name, default → number. `प्रश्नपाठः` name, buffer → decoded text length |
+| Form fields | `रूपाङ्कः` name, default → number. `रूपपाठः` name, buffer → decoded text length. They read a body sent as `application/x-www-form-urlencoded`; with any other Content-Type there are no fields |
+| JSON request body | `देहवस्त्वन्वेषणम्` name → the kind of that top-level member (`०` absent, `१` text, `२` number, `३` object, `४` list, `५` true, `६` false, `७` null). `देहवस्त्वङ्कः` name, default → number. `देहवस्तुपाठः` name, buffer → decoded text length. A member is found under its Devanagari name or its Latin form |
+| Cookies | read: `स्मृतिचिह्नाङ्कः` name, default → number; `स्मृतिचिह्नपाठः` name, buffer → length. Set: `स्मृतिचिह्नस्थापनम्` name, text, length, age, flags; `स्मृतिचिह्नाङ्कस्थापनम्` name, number, age, flags; `स्मृतिचिह्नलोपः` name. Age is `Max-Age` in seconds (`०`: until the browser closes). Flags add up: `१` HttpOnly, `२` Secure, `४` SameSite=Strict (otherwise Lax). The value is percent-encoded and the path is `/` |
 | Request headers | `शीर्षान्वेषणम्`, `शीर्षाङ्कः` (the header name is ASCII, packed eight octets per word) |
 | The raw request | `निवेदनवर्णः` position; the target is `लक्ष्यआरम्भः` to `लक्ष्यअन्तः` |
 | Body | `देहदैर्घ्यम्`, `देहवर्णः` index, `देहाङ्कः` |
@@ -88,19 +91,20 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method, `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over 65,536 octets, `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
-Limits to know: a request body, and a response the application writes without streaming, are each at most 65,536 octets. A file can be longer: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory and there are no `Range` requests. gzip is DEFLATE with hash chains, lazy matching and a Huffman code built per block: the 27,092-octet test file becomes 1,186 octets, a 342,455-octet one 23,788 (`gzip -6`: 23,730), and 56,298 octets of this repository's Markdown and source 17,300 (`gzip -6`: 17,177). It costs instructions: about 51 million to compress that 56 KB under the emulator. Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
+Limits to know: a request body, and a response the application writes without streaming, are each at most 65,536 octets. A file can be longer: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory and there are no `Range` requests. gzip is DEFLATE with hash chains, lazy matching and a Huffman code built per block: the 27,092-octet test file becomes 1,186 octets, a 342,455-octet one 23,788 (`gzip -6`: 23,730), and 56,298 octets of this repository's Markdown and source 17,300 (`gzip -6`: 17,177). It costs instructions: about 51 million to compress that 56 KB under the emulator. A form, JSON body or cookie is read in place from the request, so each lookup scans it again; that is cheap at these sizes (a body is at most 65,536 octets). The JSON reader finds top-level members of an object: text (all escapes, `\u` and surrogate pairs included), non-negative whole numbers of up to 18 digits, and the kind of anything else. It does not walk into nested objects or lists, and reads no fractions, exponents or negative numbers; ask for the member's kind and read `देहवर्णः` yourself for those. There is no multipart form parsing. Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
 
 ---
 
 ## What is in the repository
 
-The framework is three modules (`src/lipi.t1`, `src/sankocha.t1`, `src/seva.t1`, 3,775 lines). Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is four modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/seva.t1`, 4,531 lines). Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 423 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
 | `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
 | `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with hash chains, lazy matching and per-block Huffman codes; CRC-32 |
-| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, JSON, responses, static files, `ETag` |
+| `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a top-level member, decodes a string, reads a number |
+| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, cookies, JSON, responses, static files, `ETag` |
 | `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
 | `कोषसेतुः` | `src/kosha_bridge.t1` | Reads KoshaDB page files from a shared directory, checks CRC-32C and row visibility |
 | `रक्षकः` | `src/resilience.t1` | Token bucket, circuit breaker, signed-request check |
@@ -184,8 +188,8 @@ From `make bench` on one Apple M5 Max (Darwin arm64). These are single runs, not
 | Peak resident memory of that process | `2.5 MB` | `44.4 MB` |
 | Cold process start + 100-case fuzz of the framework, 20 runs | `0.09 s` total | not measured |
 | 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.22 s` | not measured |
-| Compile 10 modules to an ELF | `2.55 s` | not applicable |
-| Sizes | `163.6 KB` ELF, `148.9 KB` server ELF, `3.5 MB` translated host image | — |
+| Compile the 10 source files to an ELF | `2.7 s` | not applicable |
+| Sizes | `176.4 KB` ELF, `161.7 KB` server ELF, `3.5 MB` translated host image | — |
 
 How to read this:
 
@@ -236,6 +240,7 @@ What `make test` checks:
 6. Path validation (`403`), `X-Trace-Id` echo, `/metrics` counters. Then the built-in server in both scripts: hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, exact replay.
 7. The framework: the example application over 13 requests in both scripts, exact replay, pipelining, HTTP/1.0 close, and the `413`, `501` and `431` refusals. Then path parameters, chunked request bodies (extension, trailer, pipelining, `400` and `413` refusals) and `Expect: 100-continue`.
 8. Static files over 18 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own file limit: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`.
+9. Request bodies and cookies over 16 requests: form fields in both scripts, a repeated field, a body that is not a form; JSON members with escapes, `\u` keys, nesting, and three malformed or mistyped bodies; cookies read, set with attributes and removed; exact replay.
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 
@@ -261,7 +266,7 @@ Done:
 Next in this repository:
 
 - Per-connection state in the framework, ready for a socket device that serves many clients
-- Cookies, form and JSON request parsing, a dynamic Huffman code for better compression
+- Multipart forms, nested JSON values, signed cookies
 
 Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository):
 
