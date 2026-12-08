@@ -4,16 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export YANTRA_STEPS=10000000
 
-echo "=== प्रवाह (Pravaha) v0.4 Native Sassembly v1.2.1 (.t1) Benchmark ==="
+echo "=== प्रवाह (Pravaha) v0.5 Native Sassembly v1.2.1 (.t1) Benchmark ==="
 echo "Host             : $(uname -s) $(uname -m)"
-echo "Source           : $(cat src/sha256.t1 src/http11.t1 src/pravaha.t1 | wc -l | tr -d ' ') lines (3 pure .t1 modules) + $(wc -l < src/pravaha_tcp.t1 | tr -d ' ') lines TCP server"
-echo "Stage 1 ELF64    : $(wc -c < build/pravaha_t1.elf | tr -d ' ') bytes (runtime) | $(wc -c < build/pravaha_tcp.elf | tr -d ' ') bytes (Keep-Alive TCP server)"
+echo "Source           : $(cat src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/http11.t1 src/pravaha.t1 | wc -l | tr -d ' ') lines (5 pure .t1 modules) + $(wc -l < src/pravaha_tcp.t1 | tr -d ' ') lines Keep-Alive server"
+echo "Stage 1 ELF64    : $(wc -c < build/pravaha_t1.elf | tr -d ' ') bytes (runtime) | $(wc -c < build/pravaha_tcp.elf | tr -d ' ') bytes (Keep-Alive TCP + KoshaDB Bridge)"
 
 echo ""
-echo "--- 1. Native Stage 1 3-Module Compile (sassembly-build) ---"
-/usr/bin/time -p sassembly-build --entry प्रवाहः मुख्यम् -o build/pravaha_t1.elf src/sha256.t1 src/http11.t1 src/pravaha.t1 2>&1 | grep -E "^(real|user|sys)"
+echo "--- 1. Native Stage 1 5-Module Compile (sassembly-build) ---"
+/usr/bin/time -p sassembly-build --entry प्रवाहः मुख्यम् -o build/pravaha_t1.elf src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/http11.t1 src/pravaha.t1 2>&1 | grep -E "^(real|user|sys)"
 
-BENCH_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v04_bench.XXXXXX")
+BENCH_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v05_bench.XXXXXX")
 trap 'rm -rf "$BENCH_DIR"' EXIT
 YANTRA_FILES="$BENCH_DIR" sassembly-run build/pravaha_t1.elf >/dev/null 2>&1
 
@@ -21,7 +21,7 @@ ELF_SHA=$(shasum -a 256 < build/pravaha_t1.elf | cut -d' ' -f1)
 NATIVE_BIN=$(ls -1 "$HOME/.cache/sassembly-native/$ELF_SHA"/*/image.native | head -n 1)
 
 echo ""
-echo "--- 2. Pravaha v0.4 Native Mach-O arm64 (Event Loop + FIPS SHA-256/HMAC + SSD Telemetry) ---"
+echo "--- 2. Pravaha v0.5 Native Mach-O arm64 (Event Loop + FIPS Crypto + Resilience + KoshaDB Bridge) ---"
 echo "Native Mach-O    : $(du -h "$NATIVE_BIN" | cut -f1) ($NATIVE_BIN)"
 /usr/bin/time -l sh -c "YANTRA_STEPS=10000000 YANTRA_FILES='$BENCH_DIR' '$NATIVE_BIN' >/dev/null 2>&1" 2>&1 | grep -E "real|maximum resident set size|peak memory footprint"
 

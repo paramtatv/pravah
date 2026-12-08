@@ -1,10 +1,10 @@
-# प्रवाह (Pravaha) v0.4 — 100% Pure Sassembly v1.2.1 (.t1)
-# Live HTTP/1.1 Keep-Alive TCP Server, FIPS 180-4 SHA-256 & RFC 2104 HMAC-SHA256,
-# POST Bodies, Chunked Transfer Encoding, Prometheus /metrics & Deterministic Replay
+# प्रवाह (Pravaha) v0.5 — 100% Pure Sassembly v1.2.1 (.t1)
+# Zero-Copy KoshaDB Bridge, Token-Bucket Rate Limiter (429), Circuit Breaker (503),
+# Constant-Time HMAC-SHA256 Auth, HTTP/1.1 Keep-Alive, Chunked Streams & Replay
 
-T1_SRCS  := src/sha256.t1 src/http11.t1 src/pravaha.t1
+T1_SRCS  := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/http11.t1 src/pravaha.t1
 T1_ELF   := build/pravaha_t1.elf
-TCP_SRCS := src/sha256.t1 src/http11.t1 src/pravaha_tcp.t1
+TCP_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/http11.t1 src/pravaha_tcp.t1
 TCP_ELF  := build/pravaha_tcp.elf
 DATA_DIR := data
 PORT     ?= 8080
@@ -38,11 +38,11 @@ cli: $(T1_ELF)
 
 serve: $(TCP_ELF)
 	@mkdir -p $(DATA_DIR)
-	@echo "Listening on http://127.0.0.1:$(PORT) (HTTP/1.1 Keep-Alive + recording $(DATA_DIR)/live.log)..."
-	YANTRA_STEPS=10000000 yantra-run --record-events $(DATA_DIR)/live.log --listen 127.0.0.1:$(PORT) $(TCP_ELF)
+	@echo "Pravaha v0.5 Keep-Alive listening on http://127.0.0.1:$(PORT) (shared KoshaDB dir: $(DATA_DIR))..."
+	YANTRA_STEPS=10000000 yantra-run --files $(PWD)/$(DATA_DIR) --record-events $(DATA_DIR)/live.log --listen 127.0.0.1:$(PORT) $(TCP_ELF)
 
 replay: $(TCP_ELF)
-	YANTRA_STEPS=10000000 yantra-run --events $(DATA_DIR)/live.log $(TCP_ELF)
+	YANTRA_STEPS=10000000 yantra-run --files $(PWD)/$(DATA_DIR) --events $(DATA_DIR)/live.log $(TCP_ELF)
 
 reset:
 	rm -rf $(DATA_DIR)

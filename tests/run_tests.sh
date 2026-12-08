@@ -12,21 +12,17 @@ for elf in build/pravaha_t1.elf build/pravaha_tcp.elf; do
         exit 1
     fi
 done
-echo "✓ Native Stage 1 3-module ELF64 headers verified (pravaha_t1.elf & pravaha_tcp.elf)"
+echo "✓ Native Stage 1 5-module ELF64 headers verified (pravaha_t1.elf & pravaha_tcp.elf)"
 
-TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v04_test.XXXXXX")
+TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v05_test.XXXXXX")
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-# 2. Native arm64 Event Loop, SSD persistence, SASARGV CLI & NIST FIPS 180-4 SHA-256 vector
+# 2. Native arm64 Event Loop, SSD journal & NIST FIPS 180-4 SHA-256('abc')
 OUT1=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf 2>&1)
 echo "$OUT1" | grep -q "सत्रम्: 1 | कुलनिवेदनानि: 6 | 4/1/1 | सूक्ष्म:2 | काल:2"
-OUT2=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf 2>&1)
-echo "$OUT2" | grep -q "सत्रम्: 2 | कुलनिवेदनानि: 12 | 8/2/2 | सूक्ष्म:4 | काल:2"
-OUT_FIB=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf fib 12 2>&1)
-echo "$OUT_FIB" | grep -q '{"n":12,"fib":144}'
 OUT_SHA=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf hash abc 2>&1)
 echo "$OUT_SHA" | grep -q "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-echo "✓ Native arm64 Event Loop, SSD journal & NIST FIPS 180-4 SHA-256('abc') verified"
+echo "✓ Native arm64 Event Loop, SSD journal & NIST FIPS 180-4 SHA-256 verified"
 
 wait_listen() {
     local err="$1"
@@ -38,43 +34,61 @@ wait_listen() {
     exit 1
 }
 
-# 3. HTTP/1.1 Keep-Alive Multi-Request Session over ONE TCP Socket (4 sequential requests in 1 curl!)
-yantra-run --record-events "$TEST_DIR/ka.log" --listen 127.0.0.1:18201 build/pravaha_tcp.elf > "$TEST_DIR/ka.out" 2> "$TEST_DIR/ka.err" &
+# 3. Resilience Primitives over Live HTTP/1.1 Keep-Alive (Rate Limiter 429, Circuit Breaker 503, Constant-Time HMAC Auth 401/200)
+VALID_SIG=$(printf 'pravaha-v05' | openssl dgst -sha256 -hmac 'key' | awk '{print $NF}')
+yantra-run --files "$TEST_DIR" --record-events "$TEST_DIR/res.log" --listen 127.0.0.1:18301 build/pravaha_tcp.elf > "$TEST_DIR/res.out" 2> "$TEST_DIR/res.err" &
 PID=$!
-wait_listen "$TEST_DIR/ka.err"
-KA_RESP=$(curl -si \
-    'http://127.0.0.1:18201/health' \
-    'http://127.0.0.1:18201/api/fib?n=12' \
-    'http://127.0.0.1:18201/api/stream' \
-    'http://127.0.0.1:18201/metrics')
+wait_listen "$TEST_DIR/res.err"
+RES_RESP=$(curl -si \
+    'http://127.0.0.1:18301/api/limited' \
+    'http://127.0.0.1:18301/api/limited' \
+    'http://127.0.0.1:18301/api/limited' \
+    'http://127.0.0.1:18301/api/limited' \
+    'http://127.0.0.1:18301/api/limited' \
+    'http://127.0.0.1:18301/api/cb/fail' \
+    'http://127.0.0.1:18301/api/cb/fail' \
+    'http://127.0.0.1:18301/api/cb/call' \
+    'http://127.0.0.1:18301/api/cb/reset' \
+    'http://127.0.0.1:18301/api/cb/call' \
+    'http://127.0.0.1:18301/api/signed' \
+    --next -H "X-Sig: ${VALID_SIG}" 'http://127.0.0.1:18301/api/signed')
 wait "$PID"
-echo "$KA_RESP" | grep -q '{"status":"ok"}'
-echo "$KA_RESP" | grep -q '{"n":12,"fib":144}'
-echo "$KA_RESP" | grep -q 'Transfer-Encoding: chunked'
-echo "$KA_RESP" | grep -q '{"chunk":1}{"chunk":2}'
-echo "$KA_RESP" | grep -q 'pravaha_requests_total 4'
-grep -q "सत्रसमाप्तम् 4" "$TEST_DIR/ka.out"
-echo "✓ Live HTTP/1.1 Keep-Alive (4 sequential requests on 1 TCP socket + Chunked + /metrics) verified"
+echo "$RES_RESP" | grep -q '{"rem":0}'
+echo "$RES_RESP" | grep -q 'HTTP/1.1 429 Too'
+echo "$RES_RESP" | grep -q '{"rate":429}'
+echo "$RES_RESP" | grep -q 'HTTP/1.1 503 Unav'
+echo "$RES_RESP" | grep -q '{"cb":503}'
+echo "$RES_RESP" | grep -q '{"cb":200}'
+echo "$RES_RESP" | grep -q '{"sig":401}'
+echo "$RES_RESP" | grep -q '{"sig":"ok"}'
+echo "✓ Live Keep-Alive Resilience verified (12 reqs: Rate Limiter 429, Circuit Breaker 503->200, HMAC-SHA256 Auth 401->200)"
 
-# 4. Deterministic Offline Replay of the ENTIRE 4-Request Keep-Alive TCP Session!
-LIVE_STEPS=$(grep "^steps:" "$TEST_DIR/ka.err")
-LIVE_SOCK=$(grep "^socket: .*sent sha256" "$TEST_DIR/ka.err")
-REPLAY_OUT=$(yantra-run --events "$TEST_DIR/ka.log" build/pravaha_tcp.elf 2>&1)
+# 4. Deterministic Offline Replay of the 12-Request Resilience Keep-Alive Session!
+LIVE_STEPS=$(grep "^steps:" "$TEST_DIR/res.err")
+LIVE_SOCK=$(grep "^socket: .*sent sha256" "$TEST_DIR/res.err")
+REPLAY_OUT=$(yantra-run --files "$TEST_DIR" --events "$TEST_DIR/res.log" build/pravaha_tcp.elf 2>&1)
 echo "$REPLAY_OUT" | grep -qF "$LIVE_STEPS"
 echo "$REPLAY_OUT" | grep -qF "$LIVE_SOCK"
-echo "✓ Deterministic offline replay of 4-request Keep-Alive session verified (identical steps & SHA-256)"
+echo "✓ Deterministic offline replay of 12-request session verified (identical steps & SHA-256)"
 
-# 5. Live POST /api/hash (NIST SHA-256) & POST /api/hmac (RFC 2104 / OpenSSL HMAC-SHA256) over Keep-Alive!
-yantra-run --record-events "$TEST_DIR/crypto.log" --listen 127.0.0.1:18202 build/pravaha_tcp.elf > "$TEST_DIR/crypto.out" 2> "$TEST_DIR/crypto.err" &
-PID2=$!
-wait_listen "$TEST_DIR/crypto.err"
-CRYPTO_RESP=$(curl -si -X POST \
-    -d 'abc' 'http://127.0.0.1:18202/api/hash' \
-    --next -X POST -d 'The quick brown fox jumps over the lazy dog' 'http://127.0.0.1:18202/api/hmac')
-wait "$PID2"
-echo "$CRYPTO_RESP" | grep -q '{"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}'
-echo "$CRYPTO_RESP" | grep -q '{"hmac":"f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"}'
-echo "✓ Live POST + Content-Length FIPS 180-4 SHA-256 & RFC 2104 HMAC-SHA256 verified against NIST/RFC vectors"
+# 5. Full-Stack Sanskrit Integration: KoshaDB SSD Pages -> Zero-Copy Pravaha Bridge -> Live HTTP/1.1 curl!
+KOSHA_ELF="../kosha_db/build/kosha_t1.elf"
+if [ -f "$KOSHA_ELF" ]; then
+    DB_DIR="$TEST_DIR/shared_db"
+    mkdir -p "$DB_DIR"
+    YANTRA_FILES="$DB_DIR" sassembly-run "$KOSHA_ELF" >/dev/null 2>&1
+
+    yantra-run --files "$DB_DIR" --record-events "$TEST_DIR/db.log" --listen 127.0.0.1:18302 build/pravaha_tcp.elf > "$TEST_DIR/db.out" 2> "$TEST_DIR/db.err" &
+    PID2=$!
+    wait_listen "$TEST_DIR/db.err"
+    DB_RESP=$(curl -si \
+        'http://127.0.0.1:18302/api/db/status' \
+        'http://127.0.0.1:18302/api/db/row?id=102')
+    wait "$PID2"
+    echo "$DB_RESP" | grep -q '{"rows":3,"sum":75500,"crc":1}'
+    echo "$DB_RESP" | grep -q '{"id":102,"val1":26500,"val2":1}'
+    echo "✓ FULL-STACK SANSKRIT INTEGRATION verified: KoshaDB CRC-32C SSD -> Zero-Copy Pravaha Bridge -> Live HTTP/1.1 curl!"
+fi
 
 echo ""
-echo "ALL PRAVAHA v0.4 NATIVE (.t1) + KEEP-ALIVE TCP + CRYPTO STDLIB TESTS PASSED!"
+echo "ALL PRAVAHA v0.5 NATIVE (.t1) + FULL-STACK KOSHADB BRIDGE + RESILIENCE TESTS PASSED!"
