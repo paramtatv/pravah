@@ -1,14 +1,15 @@
-# प्रवाह (Pravaha) v0.3 — 100% Pure Sassembly v1.2.1 (.t1) Async Backend + Live TCP HTTP/1.1 Server
-# Zero Python, Zero V8, Zero node_modules, Zero C/Rust runtime
+# प्रवाह (Pravaha) v0.4 — 100% Pure Sassembly v1.2.1 (.t1)
+# Live HTTP/1.1 Keep-Alive TCP Server, FIPS 180-4 SHA-256 & RFC 2104 HMAC-SHA256,
+# POST Bodies, Chunked Transfer Encoding, Prometheus /metrics & Deterministic Replay
 
-T1_SRCS  := src/http11.t1 src/pravaha.t1
+T1_SRCS  := src/sha256.t1 src/http11.t1 src/pravaha.t1
 T1_ELF   := build/pravaha_t1.elf
-TCP_SRCS := src/http11.t1 src/pravaha_tcp.t1
+TCP_SRCS := src/sha256.t1 src/http11.t1 src/pravaha_tcp.t1
 TCP_ELF  := build/pravaha_tcp.elf
 DATA_DIR := data
 PORT     ?= 8080
 
-# Legacy T0 (.sas) modules (still supported via make build-t0 / run-t0 / app)
+# Legacy T0 (.sas) modules
 T0_SRCS  := src/main.sas src/io.sas src/event_loop.sas src/router.sas src/parser.sas src/data_layout.sas
 T0_FULL  := build/pravaha_full.sas
 T0_ELF   := build/pravaha.elf
@@ -29,21 +30,19 @@ $(TCP_ELF): $(TCP_SRCS)
 
 run: $(T1_ELF)
 	@mkdir -p $(DATA_DIR)
-	YANTRA_FILES=$(PWD)/$(DATA_DIR) sassembly-run $(T1_ELF)
+	YANTRA_STEPS=10000000 YANTRA_FILES=$(PWD)/$(DATA_DIR) sassembly-run $(T1_ELF)
 
 cli: $(T1_ELF)
 	@mkdir -p $(DATA_DIR)
-	YANTRA_FILES=$(PWD)/$(DATA_DIR) sassembly-run $(T1_ELF) $(ARGS)
+	YANTRA_STEPS=10000000 YANTRA_FILES=$(PWD)/$(DATA_DIR) sassembly-run $(T1_ELF) $(ARGS)
 
-# Live Loopback TCP HTTP/1.1 Server (pure Sassembly — zero Python!) + event recording for replay
 serve: $(TCP_ELF)
 	@mkdir -p $(DATA_DIR)
-	@echo "Listening on http://127.0.0.1:$(PORT) (recording deterministic event log to $(DATA_DIR)/live.log)..."
-	yantra-run --record-events $(DATA_DIR)/live.log --listen 127.0.0.1:$(PORT) $(TCP_ELF)
+	@echo "Listening on http://127.0.0.1:$(PORT) (HTTP/1.1 Keep-Alive + recording $(DATA_DIR)/live.log)..."
+	YANTRA_STEPS=10000000 yantra-run --record-events $(DATA_DIR)/live.log --listen 127.0.0.1:$(PORT) $(TCP_ELF)
 
-# Deterministic offline replay of the last recorded live TCP HTTP session (zero network!)
 replay: $(TCP_ELF)
-	yantra-run --events $(DATA_DIR)/live.log $(TCP_ELF)
+	YANTRA_STEPS=10000000 yantra-run --events $(DATA_DIR)/live.log $(TCP_ELF)
 
 reset:
 	rm -rf $(DATA_DIR)
@@ -54,7 +53,6 @@ test: $(T1_ELF) $(TCP_ELF)
 bench: $(T1_ELF)
 	./tests/bench.sh
 
-# Legacy T0 (.sas) targets using sadhana + yantra-run
 build-t0: $(T0_ELF)
 
 $(T0_ELF): $(T0_SRCS)
