@@ -1,121 +1,98 @@
-# प्रवाह (Pravaha) — A Node.js Alternative & Async Backend Runtime Built Entirely in Sanskrit (Sassembly)
+# प्रवाह (Pravaha) — A Node.js Alternative & Async Backend Runtime Built 100% in Sanskrit (Sassembly)
 
-**प्रवाह (`Pravaha`)** is a native 64-bit RISC-V (`RV64I`) asynchronous, event-driven backend runtime written in pure **Sassembly** — implementing Node.js's core **Event Loop, Microtask Queue, Timer Wheel, Middleware Pipeline, and Express-Style HTTP Router** directly in Devanagari assembly using Pāṇinian Kāraka sigils (`म्`, `न`, `त्`, `य्`).
+**प्रवाह (`Pravaha`)** is a **100% pure Sassembly (`RV64I`)** asynchronous, event-driven backend runtime — **zero Python, zero V8, zero `node_modules`**. Every component, including the **URL path & auth-token parser, non-blocking Event Loop (`घटनाचक्रम्`), Microtask Queue (`सूक्ष्मकार्यपङ्क्तिः`), Timer Wheel (`कालसारणी`), Auth Middleware, and Express-style HTTP/1.1 JSON Router (`मार्गदर्शकः`)**, is written natively in Devanagari assembly using Pāṇinian Kāraka sigils (`म्`, `न`, `त्`, `य्`).
 
-It compiles via `SadhanaAssembler` into an **`11.4 KB` genuine ELF64 binary (`7f 45 4c 46`)** with zero V8, zero `node_modules`, and zero garbage-collector pauses — executing natively on `YantraMachine` and serving real HTTP requests via `tools/pravaha_cli.py serve`.
+It compiles natively with `sadhana` into a **`14.2 KB` genuine 64-bit RISC-V ELF64 binary (`7f 45 4c 46`)** and executes directly on `yantra-run`.
 
 ---
 
 ## Node.js / Express Architecture → Pravaha Mapping
 
-| Node.js / Express Concept | Pravaha (Sanskrit) | Implementation in Sassembly (`src/`) |
+| Node.js / Express Concept | Pravaha (Sanskrit) | Pure Sassembly Module (`src/`) |
 |---|---|---|
-| **libuv Event Loop** | `घटनाचक्रम्` | Non-blocking tick scheduler (`event_loop.sas`) |
-| **Microtask Queue** (`Promise.then` / `queueMicrotask`) | `सूक्ष्मकार्यपङ्क्तिः` | Priority queue drained completely before every macrotask (`सूक्ष्मप्रवाहः`) |
+| **App & URL Path Parser** | `प्रवाहविश्लेषकः` / `मार्गविश्लेषणम्` | Native RV64I UTF-8 `.prv` & URL path parser (`src/parser.sas`) |
+| **libuv Event Loop** | `घटनाचक्रम्` | Non-blocking tick scheduler (`src/event_loop.sas`) |
+| **Microtask Queue** (`Promise.then` / `queueMicrotask`) | `सूक्ष्मकार्यपङ्क्तिः` | Priority queue drained completely before every macrotask |
 | **Macrotask / I/O Queue** | `स्थूलकार्यपङ्क्तिः` | 32-byte task ring buffer for HTTP requests & callbacks |
 | **Timers** (`setTimeout`) | `कालचक्रम्` (`कालसारणी`) | Tick-scheduled async callbacks (`कालयोजनम्` / `कालपरीक्षा`) |
-| **Express Middleware** (Logger + Auth Guard) | `मध्यस्थशृङ्खला` | Request telemetry + Auth-Token `401` guard (`router.sas`) |
+| **Express Middleware** (Logger + Auth Guard) | `मध्यस्थशृङ्खला` | Request telemetry + Auth-Token `401` guard (`src/router.sas`) |
 | **Express Router** (`app.get(...)`) | `मार्गदर्शकः` | HTTP/1.1 + JSON response dispatcher (`200`, `401`, `404`) |
-| **`node app.js`** | `pravaha_cli.py run / serve` | Compiles `.prv` apps to RV64I ELF64 & bridges live HTTP (`tools/pravaha_cli.py`) |
 
 ---
 
 ## Performance Comparison: Pravaha vs. Node.js (`v26.9.0`)
 
-Measured head-to-head on **Apple M5 Max (macOS arm64)** running the exact same 6-request async Event Loop + Microtask + Timer + Auth Middleware + Fibonacci API workload via `tools/benchmark.py`:
+Measured head-to-head as **full cold OS processes** (zero Python, zero Wasmtime) via `make bench` on **Apple M5 Max (macOS arm64)** running the identical 6-request Event Loop + Microtask + Timer + Auth Middleware + Fibonacci API workload (`examples/api_server.prv`):
 
-| Metric | प्रवाह (`Pravaha` v0.1 — Measured) | Node.js `v26.9.0` (Measured on Same Host) |
+| Metric | प्रवाह (`Pravaha` v0.1 — **Measured**) | Node.js `v26.9.0` (**Measured, Same Host**) |
 |---|---|---|
-| **Runtime / Binary Footprint** | **`11.4 KB`** (`11,688 B` ELF64 binary) | **`73 MB`** Homebrew runtime install (`V8` + `libuv` + ICU) |
-| **Cold Boot + Full 6-Req Workload** | **`4.18 ms`** median (cold `Yantra` VM) | **`76.78 ms`** median (**`18.4×`** faster cold start) |
-| **Warm 6-Req Event-Loop Dispatch** | **`0.14 ms`** (`140 µs` median) | Sub-millisecond after V8 JIT warmup |
-| **Memory Footprint** | **`~4.6 KB`** static (`Queues + Timers + Stack`) | **`38.8 MB`** peak RSS (`~8,400×` smaller) |
-| **From-Source Full Runtime Build** | **`134.2 ms`** median (`968` lines `.sas`) | `~15–45 minutes` (C++ V8 + libuv source build) |
+| **Runtime / Binary Footprint** | **`14.2 KB`** (`14,552 B` ELF64, parser included) | **`73 MB`** Homebrew install (`V8` + `libuv` + ICU) |
+| **Cold OS Process Spawn + 6-Req Run** | **`4.0 ms`** avg (`0.08 s` / 20 cold `yantra-run` runs) | **`79.5 ms`** avg (`1.59 s` / 20 cold `node` runs — **`19.9×`** faster) |
+| **Full OS Process Peak RSS** | **`2.02 MB`** (`1.39 MB` peak footprint; `4.6 KB` guest RAM) | **`37.75 MB`** (`11.66 MB` peak footprint — **`18.7×`** less RAM) |
+| **From-Source Full Runtime Build** | **`0.14 s`** (`1,191` lines `.sas` via native `sadhana`) | `~15–45 minutes` (C++ V8 + libuv source build) |
 | **Dependency Tree (`node_modules`)** | **`0` packages** (zero supply-chain surface) | Typically `100–1,500+` transitive npm packages |
-| **Memory & Safety Model** | Explicit Pāṇinian Kāraka roles (`म्`/`न`/`त्`/`य्`), zero GC pauses | V8 Garbage Collector + C++ native addon boundary |
+| **Language & Memory Model** | **100% Pure Sassembly** (Kāraka sigils, zero GC pauses) | V8 Garbage Collector + C++ native addon boundary |
 
-### Reproducing the Benchmark
+### Reproducing the Native Benchmark
 ```bash
-/Users/Prabhat.KS/.local/share/uv/tools/sansos-sanskrit/bin/python tools/benchmark.py
+make bench
 ```
 
 ### Architectural Scope & Fairness Note
-To keep engineering comparisons transparent and apples-to-apples:
-- **Guest vs. Host Measurement:** Pravaha's `4.18 ms` cold boot and `~4.6 KB` static RAM measure the **RV64I ELF64 guest inside an already-running Python + `wasmtime` process**, whereas Node.js's `76.78 ms` and `38.8 MB` RSS measure a **full cold OS process spawn**.
-- **Current v0.1 Scope:** Pravaha v0.1 runs an **in-memory simulated UART event loop** (with real localhost HTTP bridged via Python in `pravaha_cli.py serve`). It does **not yet** implement native kernel `kqueue`/`epoll`/`io_uring` sockets, TLS, HTTP/2, WebSockets, or multi-core worker pools. Closing each of those gaps step by step is the core focus of Milestones v0.2–v0.6 in the Enterprise Roadmap below.
+- **Apples-to-Apples Native Measurement:** Both Pravaha (`yantra-run build/pravaha.elf`) and Node.js (`node /tmp/pravaha_node.js`) are measured identically as **cold OS processes** using `/usr/bin/time -l` and 20-run batch timing on the same Apple M5 Max.
+- **Current v0.1 Scope:** Pravaha v0.1 runs an **in-memory simulated UART event loop** executing parsed HTTP routes and emitting raw HTTP/1.1 JSON responses — it does **not yet** implement native OS `kqueue`/`epoll`/`io_uring` TCP sockets, TLS 1.3, HTTP/2, WebSockets, or multi-core worker pools. Closing each of those gaps step by step is the core focus of Milestones `v0.2`–`v1.0` below.
 
 ---
 
-## Project Structure
+## Project Structure (Zero Python — 100% Sassembly Core)
 
 ```text
 pravaha/
+├── Makefile                   # Native sadhana + yantra-run build, run, app, test & bench
 ├── src/
+│   ├── main.sas               # Native RV64I boot & .prv app entrypoint
 │   ├── io.sas                 # Pure RV64I UART response writer & decimal formatter
 │   ├── event_loop.sas         # Non-blocking Event Loop, Microtask Queue, Macrotask Queue & Timers
 │   ├── router.sas             # Auth Middleware, Telemetry & Express-style HTTP/1.1 JSON Router
-│   ├── main_demo.sas          # End-to-end 6-request + microtasks + timers runtime demo
-│   └── data_layout.sas        # Generated aligned runtime memory (Queues, Timers, HTTP buffers, Stack)
+│   ├── parser.sas             # Native RV64I UTF-8 .prv directive & URL path parser
+│   └── data_layout.sas        # Static aligned Event Queues, Timers, HTTP buffers & Stack
 ├── build/
 │   ├── pravaha_full.sas       # Linked single-file pure Sassembly runtime
-│   └── pravaha.elf            # Compiled 11.4 KB native 64-bit RISC-V ELF64 binary
-├── tools/
-│   ├── link_and_run.py        # Modular Sassembly linker + Sadhana compiler + MCP verifier
-│   ├── pravaha_cli.py         # CLI runner (`run app.prv`) & live HTTP server (`serve --port 8080`)
-│   └── benchmark.py           # Reproducible head-to-head Pravaha vs Node.js benchmark
+│   └── pravaha.elf            # Compiled 14.2 KB native 64-bit RISC-V ELF64 binary
 ├── examples/
-│   └── api_server.prv         # Sample declarative Sanskrit/JS-style backend workload
+│   └── api_server.prv         # Sample Sanskrit backend app parsed natively in RV64I
 └── tests/
-    └── test_pravaha.py        # Automated Event Loop, Microtask, Auth 401, Route & MCP test suite
+    ├── run_tests.sh           # Native verification suite (ELF64, Microtask order, Auth 401/200, 404, Timers)
+    └── bench.sh               # Native cold OS process benchmark (Pravaha vs Node.js v26.9.0)
 ```
 
 ---
 
-## Quickstart
+## Quickstart (Native `sadhana` + `yantra-run`)
 
-### 1. Build ELF64 & Run Full Event-Loop Demo
 ```bash
-/Users/Prabhat.KS/.local/share/uv/tools/sansos-sanskrit/bin/python tools/link_and_run.py
-```
-
-### 2. Run a `.prv` Backend Script
-```bash
-/Users/Prabhat.KS/.local/share/uv/tools/sansos-sanskrit/bin/python tools/pravaha_cli.py run examples/api_server.prv
-```
-
-### 3. Start a Live Local HTTP Server Backed by Pravaha RV64I
-```bash
-/Users/Prabhat.KS/.local/share/uv/tools/sansos-sanskrit/bin/python tools/pravaha_cli.py serve --port 8080
-```
-Then test in another terminal:
-```bash
-curl http://127.0.0.1:8080/
-curl http://127.0.0.1:8080/api/fib
-curl http://127.0.0.1:8080/api/admin                        # -> 401 Unauthorized
-curl -H "X-Auth-Token: 108" http://127.0.0.1:8080/api/admin # -> 200 OK Granted!
-```
-
-### 4. Run Automated Integration Tests
-```bash
-/Users/Prabhat.KS/.local/share/uv/tools/sansos-sanskrit/bin/python tests/test_pravaha.py
+make build                                # Assemble pure Sassembly -> build/pravaha.elf
+make run                                  # Run built-in API server event loop natively
+make app FILE=examples/api_server.prv     # Compile & run any custom .prv backend app
+make test                                 # Run native verification suite
+make bench                                # Run Pravaha vs Node.js cold OS benchmark
 ```
 
 ---
 
 ## Future Roadmap: Stepwise Enterprise Readiness → Agentic & AI-Native Backend Scale
 
-Pravaha **v0.1** proves Node.js's core event-loop model (Microtasks before Macrotasks, Timers, Auth Middleware, HTTP/1.1 JSON routing) in an `11.4 KB` pure-Sassembly ELF64 binary — but today it executes inside a simulated UART VM with localhost HTTP bridged through Python (`pravaha_cli.py serve`).
+Pravaha **v0.1** proves Node.js's core event-loop model (Microtasks before Macrotasks, Timers, Auth Middleware, HTTP/1.1 JSON routing) and a native URL/directive parser in a `14.2 KB` pure-Sassembly ELF64 binary — but today it executes inside a simulated UART VM without native OS sockets or multi-core workers.
 
 To become a truly scalable, production-grade Node.js replacement — and then advance backend runtimes for the **Agentic & AI-Native** era — development follows a strict milestone-gated engineering ladder:
 
-### Milestone v0.2 — Native OS Syscalls & Standalone Host Runtime (Eliminate Python Bridge)
-- **Standalone Native Execution:** Run compiled Pravaha binaries directly on native host OS / `yantra-host` with zero Python or Wasmtime wrapper in the request hot path.
-- **POSIX / OS Syscall Layer (`प्रणाली-आह्वानम्`):** Direct non-blocking `socket`, `bind`, `listen`, `accept`, `read`, `write`, `close`, environment variables, CLI args, and hardware monotonic clock timers (`clock_gettime`) replacing simulated ticks.
-- **Native `.prv` → Sassembly Compiler:** Move script compilation out of Python into a self-hosted Sassembly toolchain.
+### Milestone v0.2 — Native OS Syscalls & Direct Socket Runtime (`प्रणाली-आह्वानम्`)
+- **Direct OS Syscall Interface:** Expose non-blocking `socket`, `bind`, `listen`, `accept`, `read`, `write`, `close`, environment variables, CLI args, and hardware monotonic clock timers (`clock_gettime`) directly to compiled Sassembly binaries via `yantra-host` / native host targets.
+- **Direct Binary Execution:** Bind real TCP ports directly from the compiled Sassembly ELF/native binary with zero external bridge process.
 
 ### Milestone v0.3 — Kernel Async I/O Reactor (`io_uring` / `kqueue` / `epoll`) & Zero-Copy HTTP/1.1
 - **True C100K Event Reactor:** Replace the in-memory macrotask queue with real kernel readiness/completion queues (`io_uring` on Linux, `kqueue` on macOS, `IOCP` on Windows) for tens of thousands of concurrent connections.
-- **Zero-Copy Streaming HTTP/1.1 Parser:** Full RFC 9112 parser in Sassembly supporting persistent keep-alive connections, chunked transfer encoding, streaming request/response bodies, query strings, headers, and automatic backpressure.
+- **Zero-Copy Streaming HTTP/1.1 Parser:** Expand `src/parser.sas` into a full RFC 9112 streaming parser supporting keep-alive connections, chunked transfer encoding, query strings, headers, request bodies, and automatic backpressure.
 - **Async File & Stream I/O (`धारा-प्रवाहः`):** Non-blocking disk reads/writes, static asset serving (`sendfile`), and composable backpressure streams.
 
 ### Milestone v0.4 — Production Protocols (TLS 1.3, HTTP/2, WebSockets, SSE) & Verified Stdlib
