@@ -2,9 +2,9 @@
 # Zero-Copy KoshaDB Bridge, Token-Bucket Rate Limiter (429), Circuit Breaker (503),
 # Constant-Time HMAC-SHA256 Auth, HTTP/1.1 Keep-Alive, Chunked Streams & Replay
 
-T1_SRCS  := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/http11.t1 src/pravaha.t1
+T1_SRCS  := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/sandbox.t1 src/http11.t1 src/pravaha.t1
 T1_ELF   := build/pravaha_t1.elf
-TCP_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/http11.t1 src/pravaha_tcp.t1
+TCP_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/sandbox.t1 src/http11.t1 src/pravaha_tcp.t1
 TCP_ELF  := build/pravaha_tcp.elf
 DATA_DIR := data
 PORT     ?= 8080

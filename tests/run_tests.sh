@@ -12,17 +12,19 @@ for elf in build/pravaha_t1.elf build/pravaha_tcp.elf; do
         exit 1
     fi
 done
-echo "✓ Native Stage 1 5-module ELF64 headers verified (pravaha_t1.elf & pravaha_tcp.elf)"
+echo "✓ Native Stage 1 7-module ELF64 headers verified (pravaha_t1.elf & pravaha_tcp.elf)"
 
 TEST_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pravaha_v05_test.XXXXXX")
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-# 2. Native arm64 Event Loop, SSD journal & NIST FIPS 180-4 SHA-256('abc')
+# 2. Native arm64 Event Loop, NIST FIPS 180-4 SHA-256 & 100-Case Adversarial Parser Fuzzer
 OUT1=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf 2>&1)
 echo "$OUT1" | grep -q "सत्रम्: 1 | कुलनिवेदनानि: 6 | 4/1/1 | सूक्ष्म:2 | काल:2"
 OUT_SHA=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf hash abc 2>&1)
 echo "$OUT_SHA" | grep -q "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-echo "✓ Native arm64 Event Loop, SSD journal & NIST FIPS 180-4 SHA-256 verified"
+OUT_FUZZ=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf fuzz 2>&1)
+echo "$OUT_FUZZ" | grep -q "प्रहारपरीक्षा | कुलम् 100 | बाधिताः 25"
+echo "✓ Native arm64 Event Loop, NIST SHA-256 & 100-case Adversarial Parser Fuzzer (0 crashes, 25/25 traversals blocked) verified"
 
 wait_listen() {
     local err="$1"
@@ -90,5 +92,23 @@ if [ -f "$KOSHA_ELF" ]; then
     echo "✓ FULL-STACK SANSKRIT INTEGRATION verified: KoshaDB CRC-32C SSD -> Zero-Copy Pravaha Bridge -> Live HTTP/1.1 curl!"
 fi
 
+# 6. Enterprise Security Sandbox (403 traversal block), W3C Trace Context (X-Trace-Id) & Expanded Prometheus /metrics
+TRACE_ID="4bf92f3577b34da6a3ce929d0e0e4736"
+yantra-run --files "$TEST_DIR" --record-events "$TEST_DIR/sec.log" --listen 127.0.0.1:18303 build/pravaha_tcp.elf > "$TEST_DIR/sec.out" 2> "$TEST_DIR/sec.err" &
+PID3=$!
+wait_listen "$TEST_DIR/sec.err"
+SEC_RESP=$(curl -si --path-as-is \
+    -H "traceparent: 00-${TRACE_ID}-00f067aa0ba902b7-01" 'http://127.0.0.1:18303/health' \
+    --next -si --path-as-is 'http://127.0.0.1:18303/../../etc/passwd' \
+    --next -si 'http://127.0.0.1:18303/api/%2e%2e/secret' \
+    --next -si 'http://127.0.0.1:18303/metrics')
+wait "$PID3"
+echo "$SEC_RESP" | grep -q "X-Trace-Id: ${TRACE_ID}"
+echo "$SEC_RESP" | grep -q 'HTTP/1.1 403 Forbid'
+echo "$SEC_RESP" | grep -q '{"sandbox":403}'
+echo "$SEC_RESP" | grep -q 'pravaha_blocked 2'
+echo "$SEC_RESP" | grep -q 'pravaha_traces 1'
+echo "✓ Enterprise Security Sandbox (2x 403 traversal blocks), W3C Trace Context (X-Trace-Id) & /metrics verified"
+
 echo ""
-echo "ALL PRAVAHA v0.5 NATIVE (.t1) + FULL-STACK KOSHADB BRIDGE + RESILIENCE TESTS PASSED!"
+echo "ALL PRAVAHA v0.6 ENTERPRISE SECURITY + FUZZING + OTEL + FULL-STACK TESTS PASSED!"
