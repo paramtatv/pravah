@@ -1,65 +1,82 @@
-# प्रवाह (Pravaha) v0.2 — 100% Sanskrit-Native Makefile (Sassembly v1.2.1 .t1 + T0 .sas)
-# Zero Python! Uses native `sassembly-build` + `sassembly-run` (arm64 Mach-O, no emulator!)
+# प्रवाह (Pravaha) v0.3 — 100% Pure Sassembly v1.2.1 (.t1) Async Backend + Live TCP HTTP/1.1 Server
+# Zero Python, Zero V8, Zero node_modules, Zero C/Rust runtime
 
-SAS_BUILD ?= sassembly-build
-SAS_RUN   ?= sassembly-run
-SADHANA   ?= sadhana
-YANTRA    ?= yantra-run
-DATA_DIR  ?= data
-APP_FILE  ?= examples/api_server.prv
+T1_SRCS  := src/http11.t1 src/pravaha.t1
+T1_ELF   := build/pravaha_t1.elf
+TCP_SRCS := src/http11.t1 src/pravaha_tcp.t1
+TCP_ELF  := build/pravaha_tcp.elf
+DATA_DIR := data
+PORT     ?= 8080
 
-BUILD_DIR := build
-T1_ELF    := $(BUILD_DIR)/pravaha_t1.elf
-T0_SAS    := $(BUILD_DIR)/pravaha_full.sas
-T0_ELF    := $(BUILD_DIR)/pravaha.elf
-APP_SAS   := $(BUILD_DIR)/app_buf.sas
+# Legacy T0 (.sas) modules (still supported via make build-t0 / run-t0 / app)
+T0_SRCS  := src/main.sas src/io.sas src/event_loop.sas src/router.sas src/parser.sas src/data_layout.sas
+T0_FULL  := build/pravaha_full.sas
+T0_ELF   := build/pravaha.elf
 
-.PHONY: all build run reset test bench build-t0 run-t0 clean
+.PHONY: all build run cli serve replay reset test bench build-t0 run-t0 app clean
 
 all: build
 
-# --- Primary Native Sassembly v1.2.1 (.t1) Target (Apple Silicon / x86_64 Native, Persistent Event Log) ---
-build:
-	@mkdir -p $(BUILD_DIR)
-	@$(SAS_BUILD) -o $(T1_ELF) src/pravaha.t1
+build: $(T1_ELF) $(TCP_ELF)
 
-run: build
+$(T1_ELF): $(T1_SRCS)
+	@mkdir -p build
+	sassembly-build --entry प्रवाहः मुख्यम् -o $(T1_ELF) $(T1_SRCS)
+
+$(TCP_ELF): $(TCP_SRCS)
+	@mkdir -p build
+	sassembly-build --entry प्रवाहजालम् मुख्यम् -o $(TCP_ELF) $(TCP_SRCS)
+
+run: $(T1_ELF)
 	@mkdir -p $(DATA_DIR)
-	@YANTRA_FILES=$(CURDIR)/$(DATA_DIR) $(SAS_RUN) $(T1_ELF)
+	YANTRA_FILES=$(PWD)/$(DATA_DIR) sassembly-run $(T1_ELF)
+
+cli: $(T1_ELF)
+	@mkdir -p $(DATA_DIR)
+	YANTRA_FILES=$(PWD)/$(DATA_DIR) sassembly-run $(T1_ELF) $(ARGS)
+
+# Live Loopback TCP HTTP/1.1 Server (pure Sassembly — zero Python!) + event recording for replay
+serve: $(TCP_ELF)
+	@mkdir -p $(DATA_DIR)
+	@echo "Listening on http://127.0.0.1:$(PORT) (recording deterministic event log to $(DATA_DIR)/live.log)..."
+	yantra-run --record-events $(DATA_DIR)/live.log --listen 127.0.0.1:$(PORT) $(TCP_ELF)
+
+# Deterministic offline replay of the last recorded live TCP HTTP session (zero network!)
+replay: $(TCP_ELF)
+	yantra-run --events $(DATA_DIR)/live.log $(TCP_ELF)
 
 reset:
-	@rm -rf $(DATA_DIR)
+	rm -rf $(DATA_DIR)
 
-test: build
-	@sh tests/run_tests.sh
+test: $(T1_ELF) $(TCP_ELF)
+	./tests/run_tests.sh
 
-bench: build
-	@sh tests/bench.sh
+bench: $(T1_ELF)
+	./tests/bench.sh
 
-# --- T0 Bare-Metal RV64I Assembly (.sas) Target ---
-$(APP_SAS): $(APP_FILE)
-	@mkdir -p $(BUILD_DIR)
-	@printf 'प्रवाहपत्रम्ॱॱ\n' > $(APP_SAS)
-	@od -An -tu1 -v $(APP_FILE) | tr -s ' \n' '\n' | awk ' \
-	  BEGIN { split("० १ २ ३ ४ ५ ६ ७ ८ ९", d, " "); n=0; line="" } \
-	  /^[0-9]+$$/ { \
-	    s = $$1; out = ""; \
-	    for (i=1; i<=length(s); i++) out = out d[substr(s,i,1)+1]; \
-	    line = (n==0 ? out : line " " out); n++; \
-	    if (n==24) { print "॥ अष्टकाः " line " ॥"; n=0; line="" } \
-	  } \
-	  END { \
-	    if (n>0) print "॥ अष्टकाः " line " ० ॥"; \
-	    else print "॥ अष्टकाः ० ॥"; \
-	  }' >> $(APP_SAS)
+# Legacy T0 (.sas) targets using sadhana + yantra-run
+build-t0: $(T0_ELF)
 
-build-t0: $(APP_SAS)
-	@mkdir -p $(BUILD_DIR)
-	@cat src/main.sas src/io.sas src/event_loop.sas src/router.sas src/parser.sas src/data_layout.sas $(APP_SAS) > $(T0_SAS)
-	@$(SADHANA) $(T0_SAS) $(T0_ELF)
+$(T0_ELF): $(T0_SRCS)
+	@mkdir -p build
+	cat $(T0_SRCS) > $(T0_FULL)
+	sadhana $(T0_FULL) -o $(T0_ELF)
 
-run-t0: build-t0
-	@$(YANTRA) $(T0_ELF)
+run-t0: $(T0_ELF)
+	yantra-run $(T0_ELF)
+
+app:
+	@if [ -z "$(FILE)" ]; then echo "Usage: make app FILE=examples/api_server.prv"; exit 1; fi
+	@mkdir -p build
+	@printf 'प्रवाहपाठः:\n' > build/app_buf.sas
+	@od -An -tx1 -v "$(FILE)" | tr -s ' \n' '\n' | sed '/^$$/d; s/^/    ॥ अष्टकाः 0x/; s/$$/ ॥/' >> build/app_buf.sas
+	@printf '    ॥ अष्टकाः 0x00 ॥\n' >> build/app_buf.sas
+	@sed '/^प्रवाहपाठः:$$/,$$d' src/data_layout.sas > build/data_layout_custom.sas
+	@cat build/app_buf.sas >> build/data_layout_custom.sas
+	@cat src/main.sas src/io.sas src/event_loop.sas src/router.sas src/parser.sas build/data_layout_custom.sas > build/pravaha_app.sas
+	@sadhana build/pravaha_app.sas -o build/pravaha_app.elf
+	@yantra-run build/pravaha_app.elf
+	@rm -f build/app_buf.sas build/data_layout_custom.sas build/pravaha_app.sas build/pravaha_app.elf
 
 clean:
-	@rm -rf $(DATA_DIR) $(APP_SAS) $(T1_ELF) $(T0_SAS) $(T0_ELF)
+	rm -rf $(DATA_DIR) build/app_buf.sas build/data_layout_custom.sas build/pravaha_app.sas build/pravaha_app.elf
