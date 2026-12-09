@@ -1,0 +1,38 @@
+# tools/gen — where the generated modules come from
+
+Five framework modules were written as Python in a small subset and translated to `.t1`.
+The subset runs as ordinary Python, so each module is tested against a model or a
+standard library before it is translated. The `.t1` files in `src/` are the source of
+record: they are what is built, and they are committed. This directory is how to change
+them without writing the same logic twice.
+
+| Module | Source | Generator | Model test |
+|---|---|---|---|
+| `src/sankocha.t1` (gzip) | `deflate_src.py` | `gen_sankocha.py` | `test_deflate.py`: round trips and CRC-32 against `zlib` / `gzip` |
+| `src/vastupathana.t1` (JSON reader) | `json_src.py` | `gen_json.py` | `test_json.py`: lookups against Python's `json` |
+| `src/bahukhanda.t1` (multipart) | `multipart_src.py` | `gen_multipart.py` | `test_multipart.py` (whole body), `test_mpstream.py` (in pieces, random cuts, interleaved readers) |
+| `src/satrakosha.t1` (session store) | `session_src.py` | `gen_session.py` | `test_session.py`: generated operations against a dictionary model |
+| `src/lipi.t1` (transliteration) | `lipi.tmpl` | `gen_lipi.py` (fills in the table) | — (covered by the suite in `tests/`) |
+
+`t1gen.py` is the translator, `rt.py` the stand-ins that make the subset run as Python
+(a slice grows only by a write at its end, as in `.t1`), `names.py` the Sanskrit names
+for the gzip module. The other generators carry their own names.
+
+## Use
+
+```bash
+make gen-check                                  # regenerate, compare with src/, run the models
+python3 tools/gen/gen_json.py src/vastupathana.t1   # after changing json_src.py
+python3 tools/gen/test_deflate.py sizes         # compressed sizes next to zlib, per chain limit
+```
+
+## The subset
+
+Module-level numbers and slices (`B` octets, `W` 64-bit words); functions over unsigned
+64-bit words; `while`, `if` / `else` with one comparison (`==`, `!=`, `>`, `<`, all
+unsigned); `+ - * // % & >> <<`; assignments and calls. There is no `or`, no `and`, no
+negative number and no `for`. Every identifier needs a Sanskrit name in the generator's
+table; the translator stops at one that has none. A comment on a line of its own is
+carried into the `.t1` file.
+
+`src/seva.t1`, `src/sevaka.t1` and the applications are written by hand, in `.t1`.

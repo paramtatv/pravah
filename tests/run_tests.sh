@@ -642,9 +642,12 @@ echo "✓ Many connections verified offline: requests arriving in pieces on five
 # 12. Sessions, uploads taken in pieces, a file name sent as filename*= (examples/namaste.t1)
 export YANTRA_STEPS=1000000000
 Z='http://127.0.0.1:18322'
-serve_app 18322 sess
+# sessions need a start number, and that needs a file root the counter can be kept in
+SROOT="$TEST_DIR/sroot"; mkdir -p "$SROOT"
+live "$SROOT" "$TEST_DIR/sess.log" 18322 build/namaste.elf > "$TEST_DIR/sess.out" 2> "$TEST_DIR/sess.err" &
+APP_PID=$!; wait_listen "$TEST_DIR/sess.err"
 ck() { hm "satrachihnam=$1"; }   # the signature the example's key gives a session cookie
-C1=$(ck 0-1-0); C9=$(ck 0-9-0); CY=$(ck 1-1-0)
+C1=$(ck 1-1-0); C9=$(ck 1-9-0); CY=$(ck 0-1-0)
 [ ${#C1} = 64 ]
 printf 'a\nb\nc' > "$TEST_DIR/small.txt"
 awk 'BEGIN{for(i=0;i<8000;i++) print "पङ्क्तिः"}' > "$TEST_DIR/lines.txt"      # 8,000 lines, 200,000 octets
@@ -653,15 +656,15 @@ FN_PCT='%E0%A4%9A%E0%A4%BF%E0%A4%A4%E0%A5%8D%E0%A4%B0%E0%A4%AE%E0%A5%8D.png'   #
 printf -- '--B\r\nContent-Disposition: form-data; name="shiirshakam"\r\n\r\nextended\r\n--B\r\nContent-Disposition: form-data; name="patram"; filename="fallback.txt"; filename*=UTF-8'"''"'%s\r\nContent-Type: image/png\r\n\r\nabc\r\n--B--\r\n' "$FN_PCT" > "$TEST_DIR/mp3.bin"
 printf -- '--B\r\nContent-Disposition: form-data; name="shiirshakam"\r\n\r\nbroken\r\n--B\r\nContent-Disposition: form-data; name="patram"; filename*=utf-8'"'hi'"'%%ZZ.png\r\n\r\nabc\r\n--B--\r\n' > "$TEST_DIR/mp4.bin"
 SESS_RESP=$(curl -si "$Z/smaranam?naama=%E0%A4%B0%E0%A4%BE%E0%A4%AE" \
-    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/स्मरणम्" \
+    --next -si -H "Cookie: satrachihnam=1-1-0.$C1" "$Z/स्मरणम्" \
     --next -si "$Z/smaranam" \
-    --next -si -H "Cookie: satrachihnam=0-2-1.$C1" "$Z/smaranam" \
-    --next -si -H "Cookie: satrachihnam=0-9-0.$C9" "$Z/smaranam" \
-    --next -si -H "Cookie: satrachihnam=1-1-0.$CY" "$Z/smaranam" \
-    --next -si -H "Cookie: other=1; satrachihnam=0-1-0.$C1" "$Z/smaranam" \
-    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/nirgamah" \
-    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/nirgamah" \
-    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=1-2-1.$C1" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=1-9-0.$C9" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=0-1-0.$CY" "$Z/smaranam" \
+    --next -si -H "Cookie: other=1; satrachihnam=1-1-0.$C1" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=1-1-0.$C1" "$Z/nirgamah" \
+    --next -si -H "Cookie: satrachihnam=1-1-0.$C1" "$Z/nirgamah" \
+    --next -si -H "Cookie: satrachihnam=1-1-0.$C1" "$Z/smaranam" \
     --next -si --data-binary "@$TEST_DIR/small.txt" "$Z/aarohanam" \
     --next -si --data-binary "@$TEST_DIR/lines.txt" "$Z/aarohanam" \
     --next -si -H 'Transfer-Encoding: chunked' --data-binary "@$TEST_DIR/lines.txt" "$Z/आरोहणम्" \
@@ -673,7 +676,7 @@ wait "$APP_PID"
 expect_codes "$SESS_RESP" "200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 413" "sessions, uploads in pieces and filename*="
 has() { printf '%s\n' "$SESS_RESP" | grep -a -q -F -- "$1" || { echo "missing in the session / upload responses: $1"; exit 1; }; }
 has '{"navam":true,"aagamanaani":1,"naama":"राम","satraani":1}'
-has "Set-Cookie: satrachihnam=0-1-0.$C1; Path=/; HttpOnly; SameSite=Lax"
+has "Set-Cookie: satrachihnam=1-1-0.$C1; Path=/; HttpOnly; SameSite=Lax"
 has '{"नवम्":false,"आगमनानि":2,"नाम":"राम","सत्राणि":1}'            # the same visitor, by the cookie alone
 has '{"navam":true,"aagamanaani":1,"naama":"","satraani":2}'         # no cookie: another visitor
 has '{"navam":true,"aagamanaani":1,"naama":"","satraani":3}'         # the second session's number under the first's signature
@@ -683,8 +686,8 @@ has '{"navam":false,"aagamanaani":3,"naama":"राम","satraani":5}'     # the
 has '{"samaaptam":true}'
 has 'Set-Cookie: satrachihnam=; Path=/; Max-Age=0'
 has '{"samaaptam":false}'                                           # ended already
-has "Set-Cookie: satrachihnam=0-6-0.$(ck 0-6-0); Path=/; HttpOnly; SameSite=Lax"   # an ended session's cookie starts a new one, in the freed place
-[ "$(printf '%s\n' "$SESS_RESP" | grep -a -c '^Set-Cookie: satrachihnam=0-')" = "6" ]   # set only when a session starts
+has "Set-Cookie: satrachihnam=1-6-0.$(ck 1-6-0); Path=/; HttpOnly; SameSite=Lax"   # an ended session's cookie starts a new one, in the freed place
+[ "$(printf '%s\n' "$SESS_RESP" | grep -a -c '^Set-Cookie: satrachihnam=1-')" = "6" ]   # set only when a session starts
 has '{"dairghyam":5,"panktayah":2}'
 has '{"dairghyam":200000,"panktayah":8000}'                          # three times the body limit, by Content-Length
 has '{"दैर्घ्यम्":200000,"पङ्क्तयः":8000}'                              # and chunked
@@ -692,7 +695,9 @@ has '{"shiirshakam":"extended","patranaama":"चित्रम्.png","prakaar
 has '{"shiirshakam":"broken","patranaama":"","prakaarah":"","dairghyam":3,"yogah":294}'                        # a broken encoding gives no name
 has '{"doshah":413}'                                                # the application refused the rest of an upload
 printf '%s\n' "$SESS_RESP" | tail -8 | grep -a -q '^Connection: close'
-SESS_REPLAY=$(replay "" "$TEST_DIR/sess.log" build/namaste.elf 2>&1)
+[ "$(cat "$SROOT/सत्रयुगम्")" = "1" ]
+rm -f "$SROOT/सत्रयुगम्"          # the replay must find the counter as the first run did: absent
+SESS_REPLAY=$(replay "$SROOT" "$TEST_DIR/sess.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/sess.err" "$SESS_REPLAY"
 echo "✓ Sessions and uploads verified (17 reqs): a session found by its signed cookie alone, four cookies that must not open one (moved signature, unknown session, other start number, ended session), 200,000-octet uploads taken in pieces by Content-Length and chunked, an upload refused part-way (413, connection closed), filename*= decoded; exact replay"
 
@@ -802,6 +807,49 @@ M5_WANT='#2 HTTP/1.1 200 OK {"parts":2,"length":14}
 #4 HTTP/1.1 204 No Content Allow: POST, OPTIONS HTTP/1.1 405 Method Not Allowed Allow: POST, OPTIONS {"error":405} बहुसम्पर्कः | सेविताः 5 | अस्वीकृताः 0'
 [ "$M5" = "$M5_WANT" ] || { echo "multipart forms interleaved: got"; echo "$M5"; exit 1; }
 echo "✓ Notices and interleaved forms verified offline: four connections announced as they open and as they close (by the client, by HTTP/1.0, and at the end of input), their own request counts adding up; two multipart forms read piece by piece on two connections at once, cut inside a header line and inside a boundary"
+
+# 16. Redirects, pages of other origins (CORS) and their preflight, "OPTIONS *", no sessions without a start number
+XR="$TEST_DIR/xroot"; mkdir -p "$XR"
+printf '# pages that may read\nhttps://app.example.com\n  HTTP://Localhost:5173 \n' > "$XR/परमूलानि"
+X='http://127.0.0.1:18327'
+live "$XR" "$TEST_DIR/x.log" 18327 build/namaste.elf > "$TEST_DIR/x.out" 2> "$TEST_DIR/x.err" &
+X_PID=$!; wait_listen "$TEST_DIR/x.err"
+X_RESP=$(curl -si "$X/abhivaadanam" \
+    --next -si "$X/अभिवादनम्" \
+    --next -si -X OPTIONS --request-target '*' "$X" \
+    --next -si -H 'Origin: https://app.example.com' "$X/namaste" \
+    --next -si -H 'Origin: https://evil.example' "$X/namaste" \
+    --next -si -X OPTIONS -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: PATCH' -H 'Access-Control-Request-Headers: content-type, x-token' "$X/gananaa/yogah" \
+    --next -si -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: PATCH' "$X/gananaa/yogah" \
+    --next -si -X OPTIONS -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: GET' "$X/no/such" \
+    --next -si -X GET --request-target '*' "$X" | tr -d '\r')
+wait "$X_PID"
+expect_codes "$X_RESP" "301 301 204 200 200 204 204 404 400" "redirects, other origins, OPTIONS *"
+xn() { [ "$(printf '%s\n' "$X_RESP" | grep -a -c -x -F -- "$1")" = "$2" ] || { echo "expected $2 of: $1"; printf '%s\n' "$X_RESP"; exit 1; }; }
+xn 'HTTP/1.1 301 Moved Permanently' 2
+xn 'Location: /namaste' 1                                              # asked in Latin, sent on in Latin
+xn 'Location: /%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87' 1   # asked in Devanagari: /नमस्ते
+xn 'Allow: GET, HEAD, POST, PATCH, OPTIONS' 1                           # OPTIONS *: every method some route has
+xn 'Access-Control-Allow-Origin: https://app.example.com' 1
+xn 'Access-Control-Allow-Origin: http://localhost:5173' 2              # listed in other letter case; also on the 404
+xn 'Access-Control-Allow-Methods: POST, PATCH, OPTIONS' 1               # only the preflight of a path that exists
+xn 'Access-Control-Allow-Headers: content-type, x-token' 1
+xn 'Access-Control-Max-Age: 600' 1
+xn 'Allow: POST, PATCH, OPTIONS' 2
+xn 'Vary: Origin' 8                                                    # every response but the 400
+[ "$(printf '%s\n' "$X_RESP" | grep -a -c 'Access-Control-Allow-Origin: https://evil')" = "0" ]
+[ "$(printf '%s\n' "$X_RESP" | grep -a -c '^Access-Control-')" = "6" ]
+rm -f "$XR/सत्रयुगम्"             # as the first run found it
+X_REPLAY=$(replay "$XR" "$TEST_DIR/x.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/x.err" "$X_REPLAY"
+# with no file root there is no start number: the example keeps no sessions, and says nothing about origins
+serve_app 18328 nosess
+NS_RESP=$(curl -si 'http://127.0.0.1:18328/smaranam' --next -si 'http://127.0.0.1:18328/nirgamah' \
+    --next -si -H 'Origin: https://app.example.com' -H 'Connection: close' 'http://127.0.0.1:18328/namaste' | tr -d '\r')
+wait "$APP_PID"
+expect_codes "$NS_RESP" "503 503 200" "sessions without a start number"
+[ "$(printf '%s\n' "$NS_RESP" | grep -a -c 'Set-Cookie\|Vary: Origin\|Access-Control')" = "0" ]
+echo "✓ Redirects, other origins and OPTIONS * verified (12 reqs): 301 to a route in the script that was asked; origins listed in a file named back (in any letter case), an unlisted one never; a preflight answered with the path's methods and the headers asked for; OPTIONS * with every method; GET * refused; no sessions when the start number cannot be kept; identical replay"
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

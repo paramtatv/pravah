@@ -35,7 +35,7 @@ T0_SRCS  := src/main.sas src/io.sas src/event_loop.sas src/router.sas src/parser
 T0_FULL  := build/pravaha_full.sas
 T0_ELF   := build/pravaha.elf
 
-.PHONY: all build run cli serve replay reset test bench build-t0 run-t0 app app-build app-t0 clean
+.PHONY: all build run cli serve replay reset test gen-check bench build-t0 run-t0 app app-build app-t0 clean
 
 all: build
 
@@ -86,6 +86,17 @@ reset:
 
 test: $(T1_ELF) $(TCP_ELF) build/namaste.elf
 	./tests/run_tests.sh
+
+# The generated modules still match their Python sources, and the Python models pass
+gen-check:
+	@mkdir -p build/gen
+	@for m in "sankocha sankocha" "json vastupathana" "multipart bahukhanda" "session satrakosha" "lipi lipi"; do \
+		set -- $$m; \
+		python3 tools/gen/gen_$$1.py build/gen/$$2.t1 > /dev/null || exit 1; \
+		cmp build/gen/$$2.t1 src/$$2.t1 || { echo "src/$$2.t1 differs from what tools/gen/gen_$$1.py writes"; exit 1; }; \
+		echo "src/$$2.t1 matches tools/gen/gen_$$1.py"; \
+	done
+	@for t in deflate json multipart mpstream session; do python3 tools/gen/test_$$t.py || exit 1; done
 
 bench: $(T1_ELF)
 	./tests/bench.sh

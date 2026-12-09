@@ -32,6 +32,19 @@ All notable changes to **Pravaha** are documented in this file.
 - **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
 - **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
+### Added: redirects, pages of other origins (CORS), `OPTIONS *`, 64 words per connection, the generators
+- **Redirects:** `पुनर्निर्देशनम्` route name, status answers with `Location` set to that route's path in the script the request came in. `पुनर्निर्देशारम्भः` opens the header for a target you write yourself, with the new `उत्तरशीर्षमार्गः` (a route's path) and `उत्तरशीर्षशब्दः` (packed ASCII).
+- **CORS:** `परमूलविधा` (`०` off, `१` any origin, `२` listed origins), `परमूलशब्दः` / `परमूलान्तः` and `परमूलपत्रम्` to list origins, `परमूलप्रमाणम्` for cookies, `परमूलायुः` for `Access-Control-Max-Age`, `परमूलनिर्णयः` for the application's own check. Off unless set. A preflight for a path that exists is answered `204` with `Access-Control-Allow-Methods` (the path's methods) and `Access-Control-Allow-Headers` (what was asked for).
+- **`OPTIONS *`** is answered `204` with `Allow` naming every method some route has. Any other request whose target does not begin with `/` is still `400`.
+- **Status phrases** for 19 more codes (202, 206, 301, 302, 303, 307, 308, 406, 408, 409, 410, 411, 412, 414, 415, 416, 422, 428, 504).
+- **`दीर्घशीर्षान्वेषणम्`:** a request header by a name of up to 32 octets (four words); `शीर्षान्वेषणम्` is unchanged.
+- **64 words per connection** (were 8): `सम्पर्कशब्दः` / `सम्पर्कशब्दलेखः` take an index up to `६३`. A place in the connection table is now 88 words; only the words in use are copied when the framework moves from one connection to another.
+- **`tools/gen/`:** the Python sources the five generated modules (`lipi`, `sankocha`, `vastupathana`, `bahukhanda`, `satrakosha`) are translated from, the translator, and the model tests. `make gen-check` regenerates each module, compares it with `src/` octet for octet, and runs the models. The `.t1` files remain the source of record.
+- **Example:** `GET /अभिवादनम्` redirects to `/नमस्ते`; origins are read from the file `परमूलानि` of the file root when it is there.
+
+### Changed
+- **`examples/namaste.t1` keeps no sessions without a start number.** When `सत्रयुगपत्रम्` returns `०` (no file root that can be written to), its two session routes answer `503`. It used to carry on with start number `०`, so a cookie from an earlier run could open another visitor's session in a later one.
+
 ### Added: multipart forms of any length, connection notices, `PATCH` / `OPTIONS` / `Allow`, a session start number kept in a file
 - **Multipart in pieces:** `रूपस्रुतघटना` reads a multipart form on a streamed route as it arrives: a part begins, some of its content, the part ends, the form ends. `रूपस्रुतनामसमम्`, `रूपस्रुतनाम`, `रूपस्रुतपत्रम्`, `रूपस्रुतपत्रनाम`, `रूपस्रुतप्रकारः`, `रूपस्रुतदैर्घ्यम्`, `रूपस्रुतवर्णः`. Only octets that may yet be the boundary are held back, so a file may be of any length. Each connection has a reader of its own. It wants CR LF before a boundary; the reader for whole bodies still accepts a bare LF.
 - **Connection notices:** with `सम्पर्कसूचना` set, `प्रतीक्षा` returns `४` when a connection opens and `५` when it has closed. Off unless set, so existing loops are unchanged. Offline input for many connections now closes what is still open when the input ends (an upload cut off there is reported with `३`).
