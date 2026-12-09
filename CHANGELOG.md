@@ -32,6 +32,14 @@ All notable changes to **Pravaha** are documented in this file.
 - **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
 - **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
+### Added: multipart forms of any length, connection notices, `PATCH` / `OPTIONS` / `Allow`, a session start number kept in a file
+- **Multipart in pieces:** `रूपस्रुतघटना` reads a multipart form on a streamed route as it arrives: a part begins, some of its content, the part ends, the form ends. `रूपस्रुतनामसमम्`, `रूपस्रुतनाम`, `रूपस्रुतपत्रम्`, `रूपस्रुतपत्रनाम`, `रूपस्रुतप्रकारः`, `रूपस्रुतदैर्घ्यम्`, `रूपस्रुतवर्णः`. Only octets that may yet be the boundary are held back, so a file may be of any length. Each connection has a reader of its own. It wants CR LF before a boundary; the reader for whole bodies still accepts a bare LF.
+- **Connection notices:** with `सम्पर्कसूचना` set, `प्रतीक्षा` returns `४` when a connection opens and `५` when it has closed. Off unless set, so existing loops are unchanged. Offline input for many connections now closes what is still open when the input ends (an upload cut off there is reported with `३`).
+- **Methods:** `PATCH` (`विधिः` `६`, `परिवर्तनमार्गः`) and `OPTIONS` (`७`). `OPTIONS` on a known path is answered `204` with `Allow`; a `405` now carries `Allow`. A `204` no longer carries `Content-Length`.
+- **`सत्रयुगपत्रम्`:** takes the session start number from a counter in a file of the file root and writes it back plus one, so a cookie from an earlier run opens nothing. Returns `०` and changes nothing without a writable file root.
+- **Built-in server:** `POST /api/form` (`/सेवा/प्रपत्रम्`). `bahu n ...` turns notices on and prints the counts.
+- **Example and tests:** `POST /सङ्ग्रहः` and `PATCH /गणना/योगः` in `examples/namaste.t1`, and two test sections on both engines. The piecewise reader was checked on 18,833 generated parts, with bodies cut at random places and up to four readers interleaved.
+
 ### Added: request bodies taken in pieces, sessions, `filename*=`
 - **Long request bodies:** `स्रुतदेहमार्गः` names a route whose body is taken a piece at a time, so it is not held to 65,536 octets. `प्रतीक्षा` returns `२` for each piece but the last and `१` with the last; `३` if the request ends early. `देहत्यागः` refuses the rest of a body part-way. `स्रुतप्राप्तम्`, `देहपूर्णदैर्घ्यम्`, `स्रुतदेहसीमा` (1 GiB). Works by Content-Length and chunked, over the socket on both engines, and across interleaved connections offline. An application that names no such route sees no change: `प्रतीक्षा` still returns only `१` and `०`.
 - **Eight words per connection:** `सम्पर्कशब्दः` and `सम्पर्कशब्दलेखः`, kept in the connection table (a place is now 32 words).

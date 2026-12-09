@@ -735,6 +735,74 @@ BIG_REPLAY=$(replay "" "$TEST_DIR/big.log" build/pravaha_tcp.elf 2>&1)
 same_run "$TEST_DIR/big.err" "$BIG_REPLAY"
 echo "✓ Uploads in pieces verified: two uploads interleaved piece by piece on two connections while a third is served, pipelined requests after each, two uploads that end early reported once each; 480,000 octets over the socket by Content-Length and chunked, checksum exact; exact replay"
 
+# 14. A multipart form read as it arrives, PATCH and OPTIONS, Allow (examples/namaste.t1)
+G='http://127.0.0.1:18324'
+serve_app 18324 mps
+BIG_SUM=$(od -An -v -tu1 "$TEST_DIR/big.txt" | awk '{for(i=1;i<=NF;i++) s+=$i} END{print s}')   # the sum of the file's octets
+MPS_RESP=$(curl -si -F 'shiirshakam=hello world' -F "patram=@$TEST_DIR/big.txt;filename=चित्रम्.txt" -F "dvitiiyam=@$TEST_DIR/small.txt" -F 'antah=x' "$G/sangrahah" \
+    --next -si -H 'Transfer-Encoding: chunked' -F "पत्रम्=@$TEST_DIR/big.txt" "$G/सङ्ग्रहः" \
+    --next -si -d 'not a form' "$G/sangrahah" \
+    --next -si -X PATCH -d 42 "$G/gananaa/yogah" \
+    --next -si -d 8 "$G/gananaa/yogah" \
+    --next -si -X OPTIONS "$G/गणना/योगः" \
+    --next -si "$G/gananaa/yogah" \
+    --next -si -X OPTIONS "$G/nope" \
+    --next -si -X PATCH -d 1 "$G/namaste" \
+    --next -si -H 'Connection: close' -X OPTIONS "$G/janah/x" | tr -d '\r')
+wait "$APP_PID"
+expect_codes "$MPS_RESP" "200 200 200 200 201 204 405 404 405 204" "a multipart form in pieces, PATCH, OPTIONS"
+has() { printf '%s\n' "$MPS_RESP" | grep -a -q -F -- "$1" || { echo "missing in the multipart-in-pieces / method responses: $1"; exit 1; }; }
+# four parts, two of them files: 480,000 + 5 octets, far past the body limit; the text fields are 11 + 1 octets; "small.txt" is 9
+has '{"khandaah":4,"patraani":2,"dairghyam":480005,"yogah":'"$((BIG_SUM + 314))"',"paathadairghyam":12,"naamadairghyam":9}'
+has '{"खण्डाः":1,"पत्राणि":1,"दैर्घ्यम्":480000,"योगः":'"$BIG_SUM"',"पाठदैर्घ्यम्":0,"नामदैर्घ्यम्":7}'      # the same file, chunked
+has '{"khandaah":0,"patraani":0,"dairghyam":0,"yogah":0,"paathadairghyam":0,"naamadairghyam":0}'             # not a form: no parts
+has '{"kula_yogah":42}'      # PATCH sets
+has '{"kula_yogah":50}'      # POST adds
+[ "$(printf '%s\n' "$MPS_RESP" | grep -a -c '^Allow: POST, PATCH, OPTIONS$')" = "2" ]     # on the 204 and on the 405
+[ "$(printf '%s\n' "$MPS_RESP" | grep -a -c '^Allow: GET, HEAD, OPTIONS$')" = "2" ]       # PATCH /namaste, OPTIONS /janah/x
+[ "$(printf '%s\n' "$MPS_RESP" | grep -a -c '^Allow:')" = "4" ]                           # none on the 404
+# a 204 says nothing about a length
+! printf '%s\n' "$MPS_RESP" | awk '/^HTTP\/1.1 204/{f=1} /^$/{f=0} f' | grep -a -q '^Content-Length'
+MPS_REPLAY=$(replay "" "$TEST_DIR/mps.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/mps.err" "$MPS_REPLAY"
+
+# 14b. The session start number comes from a counter in a file: a cookie from one run opens nothing in the next
+YUGA="$TEST_DIR/yuga"; mkdir -p "$YUGA"
+live "$YUGA" "$TEST_DIR/y1.log" 18325 build/namaste.elf > "$TEST_DIR/y1.out" 2> "$TEST_DIR/y1.err" &
+Y_PID=$!; wait_listen "$TEST_DIR/y1.err"
+Y1=$(curl -si -H 'Connection: close' 'http://127.0.0.1:18325/smaranam' | tr -d '\r'); wait "$Y_PID"
+live "$YUGA" "$TEST_DIR/y2.log" 18326 build/namaste.elf > "$TEST_DIR/y2.out" 2> "$TEST_DIR/y2.err" &
+Y_PID=$!; wait_listen "$TEST_DIR/y2.err"
+Y2=$(curl -si -H "Cookie: satrachihnam=1-1-0.$(ck 1-1-0)" -H 'Connection: close' 'http://127.0.0.1:18326/smaranam' | tr -d '\r'); wait "$Y_PID"
+printf '%s\n' "$Y1" | grep -a -q -F "Set-Cookie: satrachihnam=1-1-0.$(ck 1-1-0); Path=/; HttpOnly; SameSite=Lax"
+printf '%s\n' "$Y2" | grep -a -q -F "Set-Cookie: satrachihnam=2-1-0.$(ck 2-1-0); Path=/; HttpOnly; SameSite=Lax"
+printf '%s\n' "$Y2" | grep -a -q -F '{"navam":true,"aagamanaani":1,"naama":"","satraani":1}'    # the first run's cookie was not taken
+[ "$(cat "$YUGA/सत्रयुगम्")" = "2" ]
+echo "✓ Multipart in pieces, methods and the session start number verified (12 reqs): a form of four parts with a 480,000-octet file read as it arrives, by Content-Length and chunked, counts and sums exact; PATCH; OPTIONS answered 204 with Allow, 405 with Allow, no Allow on a 404; exact replay; a start number that rises with each run, so a cookie from the run before opens nothing"
+
+# 15. Offline: notices when a connection opens and closes; two multipart forms interleaved on two connections
+M4=$(many n "1:$H" "2:GET /hea" "1:$H" "3:$H" "3:" "1:GET /health HTTP/1.0${CR}${CR}" \
+    "4:${U}Content-Length: 9${CR}${CR}abc" "2:lth HTTP/1.1${CR}${CR}")
+M4_WANT='#1 '"$OK$OK"'
+#3 '"$OK"'
+#1 '"$OK"'
+#2 '"$OK"' बहुसम्पर्कः | सेविताः 5 | अस्वीकृताः 0 | भग्नाः 1 | उद्घाटिताः 4 | समापिताः 4 | तेषु निवेदनानि 5'
+[ "$M4" = "$M4_WANT" ] || { echo "connection notices: got"; echo "$M4"; exit 1; }
+F1="--AA${CR}Content-Disposition: form-data; name=\"t\"${CR}${CR}text${CR}--AA${CR}Content-Disposition: form-data; name=\"f\"; filename=\"a.bin\"${CR}${CR}0123456789${CR}--AA--${CR}"
+F2="--BB${CR}Content-Disposition: form-data; name=\"f\"; filename=\"b.bin\"${CR}${CR}xy${CR}--B${CR}--BzB${CR}--BB${CR}Content-Disposition: form-data; name=\"g\"; filename=\"c\"${CR}${CR}${CR}--BB--${CR}"
+FH="POST /api/form HTTP/1.1${CR}Content-Type: multipart/form-data; boundary="
+HD1="${FH}AA${CR}Content-Length: ${#F1}${CR}${CR}"
+HD2="${FH}BB${CR}Content-Length: ${#F2}${CR}${CR}"
+# cuts inside a header line, inside a boundary, and inside content that begins like the boundary but is not it
+M5=$(many "1:$HD1${F1:0:30}" "2:$HD2${F2:0:71}" "1:${F1:30:100}" "2:${F2:71:3}" "1:${F1:130:7}" "2:${F2:74:5}" "2:${F2:79}" "1:${F1:137}" "3:$HD1$F1" \
+    "4:OPTIONS /api/form HTTP/1.1${CR}${CR}" "4:GET /api/form HTTP/1.1${CR}${CR}")
+M5_WANT='#2 HTTP/1.1 200 OK {"parts":2,"length":14}
+#1 HTTP/1.1 200 OK {"parts":2,"length":10}
+#3 HTTP/1.1 200 OK {"parts":2,"length":10}
+#4 HTTP/1.1 204 No Content Allow: POST, OPTIONS HTTP/1.1 405 Method Not Allowed Allow: POST, OPTIONS {"error":405} बहुसम्पर्कः | सेविताः 5 | अस्वीकृताः 0'
+[ "$M5" = "$M5_WANT" ] || { echo "multipart forms interleaved: got"; echo "$M5"; exit 1; }
+echo "✓ Notices and interleaved forms verified offline: four connections announced as they open and as they close (by the client, by HTTP/1.0, and at the end of input), their own request counts adding up; two multipart forms read piece by piece on two connections at once, cut inside a header line and inside a boundary"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"
