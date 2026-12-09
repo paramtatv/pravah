@@ -65,7 +65,7 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 
 | Purpose | Call |
 |---|---|
-| Register a route | `पठनमार्गः` (GET), `लेखनमार्गः` (POST), `स्थापनमार्गः` (PUT), `लोपमार्गः` (DELETE), `परिवर्तनमार्गः` (PATCH): number, name. `मूलमार्गः`: number, for `GET /` |
+| Register a route | `पठनमार्गः` (GET), `लेखनमार्गः` (POST), `स्थापनमार्गः` (PUT), `लोपमार्गः` (DELETE), `परिवर्तनमार्गः` (PATCH), `विकल्पमार्गः` (OPTIONS, in place of the framework's own `204`): number, name. `मूलमार्गः`: number, for `GET /` |
 | A path parameter | a digit `१`..`९` as a segment of the route name: `उक्तम् जनः १ इति` answers `/जनः/<anything>` and `/janah/<anything>`. Read it with `मार्गाङ्गाङ्कः` (number), `मार्गाङ्गमानम्` (JSON text), `मार्गाङ्गदैर्घ्यम्`, `मार्गाङ्गवर्णः` |
 | The rest of the path | `०` as the last segment: `उक्तम् पत्राणि ० इति` answers `/पत्राणि/a/b/c`. It is parameter number `०` |
 | Next request | `प्रतीक्षा` returns `१` when a request is ready, `०` when the connection has ended. For a route whose body is taken in pieces (below) it also returns `२` and `३`; with notices on, `४` and `५` |
@@ -87,7 +87,8 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Connection notices | set `सम्पर्कसूचना` to `१`: `प्रतीक्षा` then also returns `४` when a connection opens (its first octets have arrived) and `५` when it has closed, with `सम्पर्कः` set and nothing to answer. The connection's words can still be read at `५` |
 | Words kept per connection | `सम्पर्कशब्दः` index → word, `सम्पर्कशब्दलेखः` index, value: 64 words for the connection the request came on, `०` when it opens. Only as many as the application has used are carried from place to place. An upload keeps its running state there, because another connection may be served between two pieces |
 | Redirects | `पुनर्निर्देशनम्` route name, status (`०` gives `302`): `Location` is that route's path in the script the request came in, the Latin form or the Devanagari percent-encoded. For another target, `पुनर्निर्देशारम्भः` status opens the header and you write it with `उत्तरशीर्षमार्गः` route name, `उत्तरशीर्षशब्दः` packed ASCII, `उत्तरशीर्षवर्णः`, `उत्तरशीर्षखण्डः` or `उत्तरशीर्षाङ्कः` |
-| Pages of other origins (CORS) | `परमूलविधा`: `०` say nothing (the default), `१` any origin, `२` only the listed ones. List an origin with `परमूलशब्दः` packed ASCII, a word at a time, then `परमूलान्तः`; or `परमूलपत्रम्` file name for a file with one origin to a line. `परमूलप्रमाणम्` `१` lets those pages send the visitor's cookies; `परमूलायुः` is how long a browser may keep a preflight's answer (600 s). The framework then adds `Access-Control-Allow-Origin` (and `Vary: Origin` when the answer depends on the origin) to every response, and answers a preflight for a path that exists with the path's methods and the headers that were asked for. `परमूलनिर्णयः` tells the application whether the request's origin is allowed (`०` none named, `१` yes, `२` no) |
+| Pages of other origins (CORS) | `परमूलविधा`: `०` say nothing (the default), `१` any origin, `२` only the listed ones. List an origin with `परमूलशब्दः` packed ASCII, a word at a time, then `परमूलान्तः`; or `परमूलपत्रम्` file name for a file with one origin to a line. `परमूलप्रमाणम्` `१` lets those pages send the visitor's cookies; `परमूलायुः` is how long a browser may keep a preflight's answer. `परमूलप्रकाशशब्दः` packed ASCII, then `परमूलप्रकाशान्तः`, names a response header those pages may read (`Access-Control-Expose-Headers`) |
+| CORS for one route | In the route's answer: `परमूलवर्जनम्` sends no CORS headers, so no page of another origin may read it. A route registered with `विकल्पमार्गः` answers the preflight for its path itself; in it `परमूलविधयः` mask sets the methods named in `Allow` and `Access-Control-Allow-Methods` (`२` GET and HEAD, `४` POST, `८` PUT, `१६` DELETE, `६४` PATCH; OPTIONS always), `अनुमतशीर्षम्` writes `Allow`, and `परमूलशीर्षानुमतिशब्दः` / `परमूलशीर्षानुमत्यन्तः` name the request headers allowed in place of echoing those asked for. Without such a route the framework answers the preflight with every method of the path (600 s). The framework then adds `Access-Control-Allow-Origin` (and `Vary: Origin` when the answer depends on the origin) to every response, and answers a preflight for a path that exists with the path's methods and the headers that were asked for. `परमूलनिर्णयः` tells the application whether the request's origin is allowed (`०` none named, `१` yes, `२` no) |
 | Sessions | `सत्रारम्भः` uses this visitor's session, starting one when they have none (`सत्रनवम्` is then `१`); `सत्रग्रहणम्` only looks. `सत्राङ्कः` name, default and `सत्राङ्कस्थापनम्` name, number; `सत्रपाठः` name, buffer and `सत्रपाठस्थापनम्` name, text, length; `सत्रलोपः` name; `सत्रसमाप्तिः` ends it; `सत्रगणना`. A writer starts the session when there is none. The data stays on the server; the visitor holds a signed cookie (`satrachihnam`) naming the session, so give a key first (`मुद्राकुञ्जीस्थापनम्`). `सत्रकोषःॱसीमा` sessions (64) of `सत्रकोषःॱक्षमता` octets (1,024) each; `सत्रयुगपत्रम्` file name takes the start number from a counter in that file, so each run has its own; without a writable file root, set `सत्रयुगम्` yourself (see the limits) |
 | JSON | `वस्तुआरम्भः` / `वस्तुअन्तः` `{}`, `सूचीआरम्भः` / `सूचीअन्तः` `[]`, `कुञ्जी`, `पाठमानम्`, `अङ्कमानम्`, `सत्यमानम्`, `पाठयुग्मम्`, `अङ्कयुग्मम्`; `नाममानम्` (a name as a value, in the script of the request) and `शब्दमानम्` (a short ASCII value). Commas and string escaping are handled for you |
 | Raw output | `वर्णलेखः`, `पाठलेखः`, `अङ्कलेखः`, `शब्दलेखः` (packed ASCII); set `पाठप्रकारः` for the Content-Type: `०` JSON, `१` text, `२` HTML, `३` CSS, `४` JavaScript, `५` SVG, `६` PNG, `७` JPEG, `८` GIF, `९` icon, `१०` octet-stream, `११` WebAssembly |
@@ -109,7 +110,7 @@ Limits to know: a request body, and a response the application writes without st
 
 ## What is in the repository
 
-The framework is six modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/seva.t1`, 8,274 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is six modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/seva.t1`, 8,474 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
@@ -196,20 +197,20 @@ Other headers are not signed, and there is one key for all clients.
 
 ## Measurements
 
-From `make bench` on one Apple M5 Max (Darwin arm64). These are single runs, not a benchmark study.
+From `make bench` on one Apple M5 Max (Darwin arm64), run three times; a range is the lowest and highest of those runs. This is not a benchmark study.
 
 | What was measured | Pravaha v0.6 | Node.js `v26.9.0`, same host |
 |---|---|---|
-| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.07 s` total, about `3.5 ms` each | `1.59 s` total, about `80 ms` each |
-| Peak resident memory of that process | `2.5 MB` | `44.4 MB` |
-| Cold process start + 100-case fuzz of the framework, 20 runs | `0.09 s` total | not measured |
-| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.22 s` | not measured |
-| Compile the 12 source files to an ELF | `3.5 s` | not applicable |
-| Sizes | `256.0 KB` ELF, `239.1 KB` server ELF, `5.3 MB` translated host image | — |
+| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.08`–`0.12 s` total, about `4`–`6 ms` each | `1.69 s` total, about `85 ms` each (one run) |
+| Peak resident memory of that process | `2.6 MB` | `44.4 MB` |
+| Cold process start + 100-case fuzz of the framework, 20 runs | `0.11`–`0.12 s` total | not measured |
+| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.20`–`0.23 s` | not measured |
+| Compile the 12 source files to an ELF | `3.1`–`3.4 s` | not applicable |
+| Sizes | `255.1 KB` ELF, `238.7 KB` server ELF, `5.4 MB` translated host image | — |
 
 How to read this:
 
-- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 5.3 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
+- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 5.4 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
 - The 50-request figure is one sequential client talking to an emulated server. It is a smoke test that keep-alive works, not a throughput number.
 - The Pravaha start-up figure runs the cached translated image directly. Going through the `sassembly-run` wrapper is slower, because the wrapper hashes the ELF to find the cached image on every run.
 
@@ -266,7 +267,7 @@ What `make test` checks:
 13. Uploads on many connections, offline: two uploads interleaved piece by piece on two connections while a third is served, a pipelined request after each, and two uploads that end early, each reported to the application once. Then 480,000 octets over the socket to the built-in server, by Content-Length and chunked, with the Adler-32 checked against the value zlib gives; exact replay.
 14. A multipart form read as it arrives, over 10 requests: four parts with a 480,000-octet file, by Content-Length and chunked, with the counts and the sum of the file's octets exact; `PATCH`; `OPTIONS` answered `204` with `Allow`; `405` with `Allow`; no `Allow` on a `404`; exact replay. Then two runs of the example with a file root: the session start number rises, and the first run's cookie opens nothing in the second.
 15. Offline: four connections announced as they open and as they close (by the client, by HTTP/1.0, at the end of input), with each connection's own request count adding up to the total; two multipart forms read piece by piece on two connections at once, cut inside a header line, inside a boundary, and inside content that begins like the boundary.
-16. Redirects, other origins and `OPTIONS *` over 12 requests: `301` to a route in the script that was asked; origins listed in a file named back in `Access-Control-Allow-Origin` whatever their letter case, an unlisted one never; a preflight answered with the path's methods and the headers asked for, and none of that for a path that does not exist; `OPTIONS *` with every method; `GET *` refused; exact replay. Then the example with no file root: its session routes answer `503` and it says nothing about origins.
+16. Redirects, other origins and `OPTIONS *` over 14 requests: `301` to a route in the script that was asked; origins listed in a file named back in `Access-Control-Allow-Origin` whatever their letter case, an unlisted one never; a preflight answered by the route's own `OPTIONS` answer with its methods and only the request headers it names, and none of that for a path that does not exist; `Access-Control-Expose-Headers` and the header it names on a `POST`; no CORS headers at all from a route closed to other origins; `OPTIONS *` with every method; `GET *` refused; exact replay. Then the example with no file root: its session routes answer `503` and it says nothing about origins.
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 
@@ -293,7 +294,6 @@ Next in this repository:
 
 - Connect the connection table to a socket device that serves many clients, once the runtime has one. The framework side is written and tested offline; what is missing is where the octets come from and where a response is written
 - `Range` requests and a file read in parts, once the runtime can read a file from an offset
-- `Access-Control-Expose-Headers`, and a preflight answer that differs by route
 
 Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository):
 

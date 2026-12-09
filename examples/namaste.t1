@@ -30,12 +30,15 @@
 ॰                                         methods the path has
 ॰
 ॰   GET  /अभिवादनम्    /abhivaadanam  the old name of /नमस्ते: 301 to it, in the script that was asked
+॰   OPTIONS /गणना/योगः                its own answer: POST and PATCH, and to pages of other origins
+॰                                    only Content-Type among the request headers
 ॰
 ॰ Sessions carry a start number taken from the file सत्रयुगम् of the file root. Without a
 ॰ file root that can be written to there is no such number, and the two session routes
 ॰ answer 503: a cookie from an earlier run could otherwise name another visitor's session.
 ॰ When the file root has a file परमूलानि, the origins listed in it (one to a line) may read
-॰ this server's responses from their pages (CORS).
+॰ this server's responses from their pages (CORS), and the X-Total header the total's routes
+॰ send. /प्रवेशः is never open to them.
 ॰
 ॰ Build and run:  make app APP=examples/namaste.t1 PORT=8080
 ॰ ============================================================================
@@ -81,12 +84,17 @@
     अ भवति प्रवाहसेवाॱपरिवर्तनमार्गः आरभ्य २१ ऽ उक्तम् गणना योगः इति समाप्तम् ।
     अ भवति कुञ्जीदानम् उक्तम् नमस्तेसेवायाःगुप्तकुञ्जी इति ।
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २२ ऽ उक्तम् अभिवादनम् इति समाप्तम् ।
+    ॰ OPTIONS on the total: its own answer, also to pages of other origins asking first
+    अ भवति प्रवाहसेवाॱविकल्पमार्गः आरभ्य २३ ऽ उक्तम् गणना योगः इति समाप्तम् ।
     ॰ each run of the program gets a start number of its own from a counter in this file, so a
     ॰ session cookie from an earlier run opens nothing. It is ० when the file could not be
     ॰ written (no file root): this application then keeps no sessions.
     चरः सत्रयुगलब्धम् ॱॱ न६४ भवति प्रवाहसेवाॱसत्रयुगपत्रम् उक्तम् सत्रयुगम् इति ।
     ॰ the origins whose pages may read the responses, when the file is there
     अ भवति प्रवाहसेवाॱपरमूलपत्रम् उक्तम् परमूलानि इति ।
+    ॰ and the header of ours they may read
+    अ भवति प्रवाहसेवाॱपरमूलप्रकाशशब्दः ३०५०६४५०१९६६३९०६४ ।    ॰ "X-Total"
+    अ भवति प्रवाहसेवाॱपरमूलप्रकाशान्तः ।
     चरः पा ॱॱ न६४ भवति ० ।
     यावत् पा न्यूनम् २५६ आदि
         पाठपात्रम् अङ्कः पा अन्तः भवति ० ।
@@ -189,6 +197,9 @@
         ॰ PATCH: the running total is set, where POST adds to it
         यदि मार्गः समम् २१ आदि
             कुलयोगः भवति प्रवाहसेवाॱदेहाङ्कः ।
+            अ भवति प्रवाहसेवाॱउत्तरशीर्षारम्भः आरभ्य ३०५०६४५०१९६६३९०६४ ऽ ० ऽ ० समाप्तम् ।    ॰ "X-Total"
+            अ भवति प्रवाहसेवाॱउत्तरशीर्षाङ्कः कुलयोगः ।
+            अ भवति प्रवाहसेवाॱउत्तरशीर्षान्तः ।
             अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
             अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् कुल योगः इति ऽ कुलयोगः समाप्तम् ।
             अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
@@ -242,6 +253,17 @@
             अ भवति प्रवाहसेवाॱपुनर्निर्देशनम् आरभ्य उक्तम् नमस्ते इति ऽ ३०१ समाप्तम् ।
         इति
 
+        ॰ OPTIONS /गणना/योगः: POST and PATCH (४ + ६४), and of the request headers a page may
+        ॰ send only Content-Type
+        यदि मार्गः समम् २३ आदि
+            प्रवाहसेवाॱस्थितिः भवति २०४ ।
+            अ भवति प्रवाहसेवाॱपरमूलविधयः ६८ ।
+            अ भवति प्रवाहसेवाॱअनुमतशीर्षम् ।
+            अ भवति प्रवाहसेवाॱपरमूलशीर्षानुमतिशब्दः ३२७५३६४२११०२९३३९९७१ ।    ॰ "Content-"
+            अ भवति प्रवाहसेवाॱपरमूलशीर्षानुमतिशब्दः १७०१८६९९०८ ।    ॰ "Type"
+            अ भवति प्रवाहसेवाॱपरमूलशीर्षानुमत्यन्तः ।
+        इति
+
         यदि मार्गः समम् १ आदि
             अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
             अ भवति प्रवाहसेवाॱपाठयुग्मम् आरभ्य उक्तम् सेवा इति ऽ उक्तम् प्रवाहः इति समाप्तम् ।
@@ -270,6 +292,9 @@
         यदि मार्गः समम् ४ आदि
             कुलयोगः भवति कुलयोगः योगः प्रवाहसेवाॱदेहाङ्कः ।
             प्रवाहसेवाॱस्थितिः भवति २०१ ।
+            अ भवति प्रवाहसेवाॱउत्तरशीर्षारम्भः आरभ्य ३०५०६४५०१९६६३९०६४ ऽ ० ऽ ० समाप्तम् ।    ॰ "X-Total"
+            अ भवति प्रवाहसेवाॱउत्तरशीर्षाङ्कः कुलयोगः ।
+            अ भवति प्रवाहसेवाॱउत्तरशीर्षान्तः ।
             अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
             अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् कुल योगः इति ऽ कुलयोगः समाप्तम् ।
             अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
@@ -432,6 +457,8 @@
 
         ॰ signed cookies: the name, and a count, that the client cannot alter
         यदि मार्गः समम् १५ आदि
+            ॰ signing in is for this site's own pages only
+            अ भवति प्रवाहसेवाॱपरमूलवर्जनम् ।
             चरः प्रनादै ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
             चरः स्थापितम् ॱॱ न६४ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रितस्थापनम् आरभ्य उक्तम् सत्रम् इति ऽ पाठपात्रम् ऽ प्रनादै ऽ ० ऽ ५ समाप्तम् ।
             अ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रिताङ्कस्थापनम् आरभ्य उक्तम् क्रमः इति ऽ ० ऽ ० ऽ ५ समाप्तम् ।

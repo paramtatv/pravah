@@ -822,23 +822,27 @@ X_RESP=$(curl -si "$X/abhivaadanam" \
     --next -si -X OPTIONS -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: PATCH' -H 'Access-Control-Request-Headers: content-type, x-token' "$X/gananaa/yogah" \
     --next -si -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: PATCH' "$X/gananaa/yogah" \
     --next -si -X OPTIONS -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: GET' "$X/no/such" \
+    --next -si -H 'Origin: https://app.example.com' -d 5 "$X/gananaa/yogah" \
+    --next -si -H 'Origin: https://app.example.com' "$X/प्रवेशः?नाम=x" \
     --next -si -X GET --request-target '*' "$X" | tr -d '\r')
 wait "$X_PID"
-expect_codes "$X_RESP" "301 301 204 200 200 204 204 404 400" "redirects, other origins, OPTIONS *"
+expect_codes "$X_RESP" "301 301 204 200 200 204 204 404 201 200 400" "redirects, other origins, OPTIONS *"
 xn() { [ "$(printf '%s\n' "$X_RESP" | grep -a -c -x -F -- "$1")" = "$2" ] || { echo "expected $2 of: $1"; printf '%s\n' "$X_RESP"; exit 1; }; }
 xn 'HTTP/1.1 301 Moved Permanently' 2
 xn 'Location: /namaste' 1                                              # asked in Latin, sent on in Latin
 xn 'Location: /%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87' 1   # asked in Devanagari: /नमस्ते
 xn 'Allow: GET, HEAD, POST, PATCH, OPTIONS' 1                           # OPTIONS *: every method some route has
-xn 'Access-Control-Allow-Origin: https://app.example.com' 1
+xn 'Access-Control-Allow-Origin: https://app.example.com' 2            # not on /प्रवेशः, which refuses other origins
 xn 'Access-Control-Allow-Origin: http://localhost:5173' 2              # listed in other letter case; also on the 404
 xn 'Access-Control-Allow-Methods: POST, PATCH, OPTIONS' 1               # only the preflight of a path that exists
-xn 'Access-Control-Allow-Headers: content-type, x-token' 1
+xn 'Access-Control-Allow-Headers: Content-Type' 1                     # the route's own list, not the x-token asked for
+xn 'Access-Control-Expose-Headers: X-Total' 2                          # on real requests a page may read, not on preflights
+xn 'X-Total: 5' 1
 xn 'Access-Control-Max-Age: 600' 1
 xn 'Allow: POST, PATCH, OPTIONS' 2
-xn 'Vary: Origin' 8                                                    # every response but the 400
+xn 'Vary: Origin' 9                                                    # every response but /प्रवेशः and the 400
 [ "$(printf '%s\n' "$X_RESP" | grep -a -c 'Access-Control-Allow-Origin: https://evil')" = "0" ]
-[ "$(printf '%s\n' "$X_RESP" | grep -a -c '^Access-Control-')" = "6" ]
+[ "$(printf '%s\n' "$X_RESP" | grep -a -c '^Access-Control-')" = "9" ]
 rm -f "$XR/सत्रयुगम्"             # as the first run found it
 X_REPLAY=$(replay "$XR" "$TEST_DIR/x.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/x.err" "$X_REPLAY"
@@ -849,7 +853,7 @@ NS_RESP=$(curl -si 'http://127.0.0.1:18328/smaranam' --next -si 'http://127.0.0.
 wait "$APP_PID"
 expect_codes "$NS_RESP" "503 503 200" "sessions without a start number"
 [ "$(printf '%s\n' "$NS_RESP" | grep -a -c 'Set-Cookie\|Vary: Origin\|Access-Control')" = "0" ]
-echo "✓ Redirects, other origins and OPTIONS * verified (12 reqs): 301 to a route in the script that was asked; origins listed in a file named back (in any letter case), an unlisted one never; a preflight answered with the path's methods and the headers asked for; OPTIONS * with every method; GET * refused; no sessions when the start number cannot be kept; identical replay"
+echo "✓ Redirects, other origins and OPTIONS * verified (14 reqs): 301 to a route in the script that was asked; origins listed in a file named back (in any letter case), an unlisted one never; a route's own preflight answer with its methods and its request headers; a header the page may read; a route closed to other origins; OPTIONS * with every method; GET * refused; no sessions when the start number cannot be kept; identical replay"
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

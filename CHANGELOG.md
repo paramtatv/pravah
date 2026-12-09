@@ -8,6 +8,15 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: CORS headers a page may read, CORS per route
+- **`Access-Control-Expose-Headers`:** `परमूलप्रकाशशब्दः` / `परमूलप्रकाशान्तः` name the response headers pages of other origins may read; the list goes on every response such a page may read, not on preflights.
+- **`विकल्पमार्गः`** registers an `OPTIONS` route. It answers in place of the framework's `204`, preflights included, and still sees every method of its path in `अनुमतम्` (the router keeps the `OPTIONS` match and its path parameters while it looks at the other routes). In it, `परमूलविधयः` sets the methods named, `अनुमतशीर्षम्` (now public) writes `Allow`, and `परमूलशीर्षानुमतिशब्दः` / `परमूलशीर्षानुमत्यन्तः` name the request headers allowed instead of echoing those asked for.
+- **`परमूलवर्जनम्`:** one response with no CORS headers, so pages of other origins cannot read it.
+- **Example:** `OPTIONS /गणना/योगः` is its own route (POST and PATCH, request header Content-Type only); the total's routes send `X-Total`, which pages of other origins may read; `/प्रवेशः` is closed to them.
+
+### Fixed
+- **`make bench`** compiled 9 of the 12 source files, so its compile step failed; it now uses the Makefile's list and stops with the compiler's output if the build fails. The README's measurements were taken again with it.
+
 ### Added: native serving (needs a `sassembly-run` that takes the socket flags)
 - **`NATIVE=1`** for `make serve` / `replay` / `app`, and **`PRAVAHA_NATIVE_RUN=<sassembly-run>`** for `make test`: the server and the whole suite run as translated host code with no `yantra-run`. `SASSEMBLY_RUN` names the wrapper. The released `v1.2.1` wrapper refuses the flags; the change is proposed in the Sassembly tree.
 
