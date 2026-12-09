@@ -639,6 +639,102 @@ M2_WANT='#9 HTTP/1.1 503 Service Unavailable {"error":503}'"$OK"'
 [ "$M2" = "$M2_WANT" ] || { echo "many connections, eight places: got"; echo "$M2"; exit 1; }
 echo "✓ Many connections verified offline: requests arriving in pieces on five connections at once (a split request line, a split body, a split chunked body, pipelining) each answered on its own connection; a ninth connection refused with 503 while eight are open, and admitted once one closes"
 
+# 12. Sessions, uploads taken in pieces, a file name sent as filename*= (examples/namaste.t1)
+export YANTRA_STEPS=1000000000
+Z='http://127.0.0.1:18322'
+serve_app 18322 sess
+ck() { hm "satrachihnam=$1"; }   # the signature the example's key gives a session cookie
+C1=$(ck 0-1-0); C9=$(ck 0-9-0); CY=$(ck 1-1-0)
+[ ${#C1} = 64 ]
+printf 'a\nb\nc' > "$TEST_DIR/small.txt"
+awk 'BEGIN{for(i=0;i<8000;i++) print "पङ्क्तिः"}' > "$TEST_DIR/lines.txt"      # 8,000 lines, 200,000 octets
+[ "$(wc -c < "$TEST_DIR/lines.txt" | tr -d ' ')" = "200000" ]
+FN_PCT='%E0%A4%9A%E0%A4%BF%E0%A4%A4%E0%A5%8D%E0%A4%B0%E0%A4%AE%E0%A5%8D.png'   # चित्रम्.png
+printf -- '--B\r\nContent-Disposition: form-data; name="shiirshakam"\r\n\r\nextended\r\n--B\r\nContent-Disposition: form-data; name="patram"; filename="fallback.txt"; filename*=UTF-8'"''"'%s\r\nContent-Type: image/png\r\n\r\nabc\r\n--B--\r\n' "$FN_PCT" > "$TEST_DIR/mp3.bin"
+printf -- '--B\r\nContent-Disposition: form-data; name="shiirshakam"\r\n\r\nbroken\r\n--B\r\nContent-Disposition: form-data; name="patram"; filename*=utf-8'"'hi'"'%%ZZ.png\r\n\r\nabc\r\n--B--\r\n' > "$TEST_DIR/mp4.bin"
+SESS_RESP=$(curl -si "$Z/smaranam?naama=%E0%A4%B0%E0%A4%BE%E0%A4%AE" \
+    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/स्मरणम्" \
+    --next -si "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=0-2-1.$C1" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=0-9-0.$C9" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=1-1-0.$CY" "$Z/smaranam" \
+    --next -si -H "Cookie: other=1; satrachihnam=0-1-0.$C1" "$Z/smaranam" \
+    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/nirgamah" \
+    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/nirgamah" \
+    --next -si -H "Cookie: satrachihnam=0-1-0.$C1" "$Z/smaranam" \
+    --next -si --data-binary "@$TEST_DIR/small.txt" "$Z/aarohanam" \
+    --next -si --data-binary "@$TEST_DIR/lines.txt" "$Z/aarohanam" \
+    --next -si -H 'Transfer-Encoding: chunked' --data-binary "@$TEST_DIR/lines.txt" "$Z/आरोहणम्" \
+    --next -si -H 'Content-Type: multipart/form-data; boundary=B' --data-binary "@$TEST_DIR/mp3.bin" "$Z/patradaanam" \
+    --next -si -H 'Content-Type: multipart/form-data; boundary=B' --data-binary "@$TEST_DIR/mp4.bin" "$Z/patradaanam" \
+    --next -si "$Z/namaste" \
+    --next -si --data-binary "@$TEST_DIR/lines.txt" "$Z/aarohanam?siimaa=1000" | tr -d '\r')
+wait "$APP_PID"
+expect_codes "$SESS_RESP" "200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 413" "sessions, uploads in pieces and filename*="
+has() { printf '%s\n' "$SESS_RESP" | grep -a -q -F -- "$1" || { echo "missing in the session / upload responses: $1"; exit 1; }; }
+has '{"navam":true,"aagamanaani":1,"naama":"राम","satraani":1}'
+has "Set-Cookie: satrachihnam=0-1-0.$C1; Path=/; HttpOnly; SameSite=Lax"
+has '{"नवम्":false,"आगमनानि":2,"नाम":"राम","सत्राणि":1}'            # the same visitor, by the cookie alone
+has '{"navam":true,"aagamanaani":1,"naama":"","satraani":2}'         # no cookie: another visitor
+has '{"navam":true,"aagamanaani":1,"naama":"","satraani":3}'         # the second session's number under the first's signature
+has '{"navam":true,"aagamanaani":1,"naama":"","satraani":4}'         # well signed, but no such session is kept
+has '{"navam":true,"aagamanaani":1,"naama":"","satraani":5}'         # well signed, for another start number
+has '{"navam":false,"aagamanaani":3,"naama":"राम","satraani":5}'     # the first visitor's session is untouched by all that
+has '{"samaaptam":true}'
+has 'Set-Cookie: satrachihnam=; Path=/; Max-Age=0'
+has '{"samaaptam":false}'                                           # ended already
+has "Set-Cookie: satrachihnam=0-6-0.$(ck 0-6-0); Path=/; HttpOnly; SameSite=Lax"   # an ended session's cookie starts a new one, in the freed place
+[ "$(printf '%s\n' "$SESS_RESP" | grep -a -c '^Set-Cookie: satrachihnam=0-')" = "6" ]   # set only when a session starts
+has '{"dairghyam":5,"panktayah":2}'
+has '{"dairghyam":200000,"panktayah":8000}'                          # three times the body limit, by Content-Length
+has '{"दैर्घ्यम्":200000,"पङ्क्तयः":8000}'                              # and chunked
+has '{"shiirshakam":"extended","patranaama":"चित्रम्.png","prakaarah":"image/png","dairghyam":3,"yogah":294}'   # filename*= is preferred and decoded
+has '{"shiirshakam":"broken","patranaama":"","prakaarah":"","dairghyam":3,"yogah":294}'                        # a broken encoding gives no name
+has '{"doshah":413}'                                                # the application refused the rest of an upload
+printf '%s\n' "$SESS_RESP" | tail -8 | grep -a -q '^Connection: close'
+SESS_REPLAY=$(replay "" "$TEST_DIR/sess.log" build/namaste.elf 2>&1)
+same_run "$TEST_DIR/sess.err" "$SESS_REPLAY"
+echo "✓ Sessions and uploads verified (17 reqs): a session found by its signed cookie alone, four cookies that must not open one (moved signature, unknown session, other start number, ended session), 200,000-octet uploads taken in pieces by Content-Length and chunked, an upload refused part-way (413, connection closed), filename*= decoded; exact replay"
+
+# 13. Uploads in pieces on many connections at once (offline), and a 480,000-octet upload over the socket
+U="POST /api/upload HTTP/1.1${CR}"
+M3=$(many "1:${U}Content-Length: 10${CR}${CR}abc" \
+    "2:${U}Transfer-Encoding: chunked${CR}${CR}3${CR}abc${CR}" \
+    "1:defg" \
+    "2:4${CR}defg${CR}3${CR}h" \
+    "3:$H" \
+    "1:hij$H" \
+    "2:ij${CR}0${CR}${CR}$H" \
+    "4:${U}Content-Length: 10${CR}${CR}abcdefghij" \
+    "5:${U}Content-Length: 0${CR}${CR}" \
+    "6:${U}Content-Length: 5${CR}${CR}ab" \
+    "6:" \
+    "7:${U}Transfer-Encoding: chunked${CR}${CR}3${CR}abc${CR}" \
+    "7:zz${CR}")
+SUM='"adler32":361104376}'     # Adler-32 of "abcdefghij"
+M3_WANT='#3 '"$OK"'
+#1 HTTP/1.1 200 OK {"length":10,"pieces":3,'"$SUM$OK"'
+#2 HTTP/1.1 200 OK {"length":10,"pieces":3,'"$SUM$OK"'
+#4 HTTP/1.1 200 OK {"length":10,"pieces":1,'"$SUM"'
+#5 HTTP/1.1 200 OK {"length":0,"pieces":1,"adler32":1}
+#7 HTTP/1.1 400 Bad Request {"error":400} बहुसम्पर्कः | सेविताः 7 | अस्वीकृताः 0 | भग्नाः 2'
+[ "$M3" = "$M3_WANT" ] || { echo "uploads in pieces on many connections: got"; echo "$M3"; exit 1; }
+awk 'BEGIN{for(i=0;i<12000;i++) printf "%05d प्रवाहः upload line\n", i}' > "$TEST_DIR/big.txt"   # 480,000 octets
+[ "$(wc -c < "$TEST_DIR/big.txt" | tr -d ' ')" = "480000" ]
+live "" "$TEST_DIR/big.log" 18323 build/pravaha_tcp.elf > "$TEST_DIR/big.out" 2> "$TEST_DIR/big.err" &
+BIG_PID=$!
+wait_listen "$TEST_DIR/big.err"
+BIG_RESP=$(curl -s --data-binary "@$TEST_DIR/big.txt" http://127.0.0.1:18323/api/upload \
+    --next -s -H 'Transfer-Encoding: chunked' --data-binary "@$TEST_DIR/big.txt" http://127.0.0.1:18323/सेवा/आरोहणम् \
+    --next -s -H 'Connection: close' http://127.0.0.1:18323/health)
+wait "$BIG_PID"
+# both uploads whole (Adler-32 3768974371 is what zlib gives for the file), each in more than one piece
+printf '%s' "$BIG_RESP" | grep -a -q '^{"length":480000,"pieces":[0-9]*,"adler32":3768974371}{"दैर्घ्यम्":480000,"खण्डाः":[0-9]*,"योगचिह्नम्":3768974371}{"status":"ok"}$' || { echo "large upload: got $BIG_RESP"; exit 1; }
+! printf '%s' "$BIG_RESP" | grep -a -q '"pieces":1,'
+BIG_REPLAY=$(replay "" "$TEST_DIR/big.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/big.err" "$BIG_REPLAY"
+echo "✓ Uploads in pieces verified: two uploads interleaved piece by piece on two connections while a third is served, pipelined requests after each, two uploads that end early reported once each; 480,000 octets over the socket by Content-Length and chunked, checksum exact; exact replay"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"

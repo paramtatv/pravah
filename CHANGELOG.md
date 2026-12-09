@@ -32,6 +32,14 @@ All notable changes to **Pravaha** are documented in this file.
 - **A second check on file names**, where `पत्रोत्तरम्` opens the file and independent of the path parser. The tests send 27 traversal and dotfile attempts.
 - **`examples/namaste.t1`** serves `public/` at `/पत्राणि/...` with its own file limit.
 
+### Added: request bodies taken in pieces, sessions, `filename*=`
+- **Long request bodies:** `स्रुतदेहमार्गः` names a route whose body is taken a piece at a time, so it is not held to 65,536 octets. `प्रतीक्षा` returns `२` for each piece but the last and `१` with the last; `३` if the request ends early. `देहत्यागः` refuses the rest of a body part-way. `स्रुतप्राप्तम्`, `देहपूर्णदैर्घ्यम्`, `स्रुतदेहसीमा` (1 GiB). Works by Content-Length and chunked, over the socket on both engines, and across interleaved connections offline. An application that names no such route sees no change: `प्रतीक्षा` still returns only `१` and `०`.
+- **Eight words per connection:** `सम्पर्कशब्दः` and `सम्पर्कशब्दलेखः`, kept in the connection table (a place is now 32 words).
+- **Sessions:** `सत्रारम्भः`, `सत्रग्रहणम्`, `सत्राङ्कः`, `सत्राङ्कस्थापनम्`, `सत्रपाठः`, `सत्रपाठस्थापनम्`, `सत्रलोपः`, `सत्रसमाप्तिः`, `सत्रगणना`. The data is kept on the server in a new module, `सत्रकोषः` (`src/satrakosha.t1`): 64 sessions of 1,024 octets unless changed, the least recently used one making room when all are taken. The visitor holds a signed cookie that names the session. **Know before use:** there is no clock and no random source, so sessions do not expire by time, and two runs of a program make the same cookies; set `सत्रयुगम्` (or the key) differently for each run.
+- **`filename*=UTF-8''...`** in a multipart part is read, preferred to `filename=`, and decoded by `रूपपत्रनाम`.
+- **Built-in server:** `POST /api/upload` (`/सेवा/आरोहणम्`) answers the length, the number of pieces and the Adler-32 of a body of any length. `bahu` also prints how many uploads ended early, when any did.
+- **Example and tests:** three more routes in `examples/namaste.t1` (a session, ending it, an upload), and two test sections on both engines. The session store was checked against a model over 48,000 generated operations.
+
 ### Added: per-connection state (offline only until the runtime has a many-client socket device)
 - **A connection table in the framework.** Each open connection has a place that keeps its unread octets and how far its request has been read (header end, body length, the chunked-body reader's state). `प्रतीक्षा` loads the connection the next octets are for, and yields a request when one is complete, with `सम्पर्कः` set. An application's loop is unchanged.
 - **`बहुनिवेशः`:** offline input for many connections, as records of connection number, length and octets. `सम्पर्कसीमा` places (8 by default); a connection beyond that is answered `503` and counted in `अस्वीकृतगणः`.
@@ -52,6 +60,7 @@ All notable changes to **Pravaha** are documented in this file.
 - **Example and tests:** four new routes in `examples/namaste.t1`, and a test section of 16 requests on both engines.
 
 ### Fixed
+- **`सत्यमानम्` always wrote `true`.** Its parameter was named `सत्यम्`, which the language reads as the constant true, so the test for false never held. No call in this repository had passed false before.
 - **Control characters in JSON text were all written as `\u0000`.** The two hex digits were added outside the call that writes them. A tab is now `\u0009`.
 
 ### Added to the framework after the port
