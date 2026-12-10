@@ -8,6 +8,11 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: content negotiation, ISO-8859-1 file names
+- **`स्वीकृतिः` (`src/svikriti.t1`, generated from `tools/gen/accept_src.py`):** the weight an `Accept` header gives a media type, by the most specific range that names it; checked against an independent reading of RFC 9110 on 360,000 weights.
+- **`प्रकारवरणम्`** picks, of the content types an application can send, the one the client prefers (`१२` for none: answer `406`); **`प्रकारस्वीकार्यता`** gives one type's weight. The example's `/नमस्ते` answers JSON, plain text or HTML, with `Vary: Accept`.
+- **`filename*=ISO-8859-1''...`** is read, and turned into UTF-8, in whole forms and in forms read as they arrive. Other character sets are still not read.
+
 ### Added: longer request bodies, a Content-Security-Policy
 - **`देहसीमा`** (default 65,536): the longest body a route takes whole. The request buffer grows as a longer body arrives; the connection table's places are sized from it. The example allows 1 MiB.
 - **`सुरक्षानीतिशब्दः`:** a `Content-Security-Policy` of the application's choosing on every response; the example sends `default-src 'self'; frame-ancestors 'self'; object-src 'none'`.

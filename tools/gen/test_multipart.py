@@ -67,8 +67,10 @@ assert fn(b"; filename=\"fallback.png\"; filename*=utf-8'hi'" + E) == (E, 1)
 assert fn(b"; filename*=UTF-8''" + E + b" ; filename=\"fallback.png\"") == (E, 1)
 assert fn(b"; FileName*=\"UTF-8''" + E + b"\"") == (E, 1)
 assert fn(b"; filename=\"plain.png\"") == (b"plain.png", 0)
-assert fn(b"; filename=\"plain.png\"; filename*=ISO-8859-1''%E9.png") == (b"plain.png", 0)   # another character set: not read
-assert fn(b"; filename*=ISO-8859-1''%E9.png") == (None, 0)
+assert fn(b"; filename=\"plain.png\"; filename*=ISO-8859-1''%E9.png") == (b"%E9.png", 2)   # ISO-8859-1 is read too
+assert fn(b"; filename*=iso-8859-1'fr'%E9t%E9.txt") == (b"%E9t%E9.txt", 2)
+assert fn(b"; filename=\"plain.png\"; filename*=KOI8-R''%E9.png") == (b"plain.png", 0)   # any other character set: not read
+assert fn(b"; filename*=ISO-8859-15''%E9.png") == (None, 0)
 assert fn(b"; filename*=UTF-8'no-second-quote") == (None, 0)
 assert fn(b"; filename*=UTF-8''") == (b"", 1)           # empty, as filename="" is: the framework takes that as no file
 assert fn(b"; xfilename*=UTF-8''a.txt") == (None, 0)

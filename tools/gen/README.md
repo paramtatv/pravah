@@ -1,6 +1,6 @@
 # tools/gen — where the generated modules come from
 
-Five framework modules were written as Python in a small subset and translated to `.t1`.
+Six framework modules were written as Python in a small subset and translated to `.t1`.
 The subset runs as ordinary Python, so each module is tested against a model or a
 standard library before it is translated. The `.t1` files in `src/` are the source of
 record: they are what is built, and they are committed. This directory is how to change
@@ -9,9 +9,10 @@ them without writing the same logic twice.
 | Module | Source | Generator | Model test |
 |---|---|---|---|
 | `src/sankocha.t1` (gzip) | `deflate_src.py` | `gen_sankocha.py` | `test_deflate.py`: round trips and CRC-32 against `zlib` / `gzip` |
-| `src/vastupathana.t1` (JSON reader) | `json_src.py` | `gen_json.py` | `test_json.py`: lookups against Python's `json` |
-| `src/bahukhanda.t1` (multipart) | `multipart_src.py` | `gen_multipart.py` | `test_multipart.py` (whole body), `test_mpstream.py` (in pieces, random cuts, interleaved readers) |
+| `src/vastupathana.t1` (JSON reader) | `json_src.py` | `gen_json.py` | `test_json.py`: lookups against Python's `json`; the whole-text check against its strict reader |
+| `src/bahukhanda.t1` (multipart) | `multipart_src.py` | `gen_multipart.py` | `test_multipart.py` (whole body; `filename*=` in UTF-8 and ISO-8859-1), `test_mpstream.py` (in pieces, random cuts, interleaved readers) |
 | `src/satrakosha.t1` (session store) | `session_src.py` | `gen_session.py` | `test_session.py`: generated operations against a dictionary model |
+| `src/svikriti.t1` (Accept) | `accept_src.py` | `gen_accept.py` | `test_accept.py`: weights against an independent reading of RFC 9110 written with Python strings |
 | `src/lipi.t1` (transliteration) | `lipi.tmpl` | `gen_lipi.py` (fills in the table) | — (covered by the suite in `tests/`) |
 
 `t1gen.py` is the translator, `rt.py` the stand-ins that make the subset run as Python

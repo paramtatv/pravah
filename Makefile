@@ -4,7 +4,7 @@
 # Build outputs (build/) are generated from src/ and are not committed.
 
 # The built-in server (src/sevaka.t1) is an application on the framework (src/lipi.t1, src/seva.t1)
-LIB_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/bahukhanda.t1 src/satrakosha.t1 src/seva.t1 src/sevaka.t1
+LIB_SRCS := src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/bahukhanda.t1 src/satrakosha.t1 src/svikriti.t1 src/seva.t1 src/sevaka.t1
 T1_SRCS  := $(LIB_SRCS) src/pravaha.t1
 T1_ELF   := build/pravaha_t1.elf
 TCP_SRCS := $(LIB_SRCS) src/pravaha_tcp.t1
@@ -26,7 +26,7 @@ REPLAY = YANTRA_STEPS=$(STEPS) yantra-run --files $(PWD)/$(DATA_DIR)
 endif
 
 # Framework (प्रवाहसेवा): what an application links against
-FW_SRCS  := src/sha256.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/bahukhanda.t1 src/satrakosha.t1 src/seva.t1
+FW_SRCS  := src/sha256.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/bahukhanda.t1 src/satrakosha.t1 src/svikriti.t1 src/seva.t1
 APP      ?= examples/namaste.t1
 APP_ELF  := build/$(basename $(notdir $(APP))).elf
 
@@ -90,13 +90,13 @@ test: $(T1_ELF) $(TCP_ELF) build/namaste.elf
 # The generated modules still match their Python sources, and the Python models pass
 gen-check:
 	@mkdir -p build/gen
-	@for m in "sankocha sankocha" "json vastupathana" "multipart bahukhanda" "session satrakosha" "lipi lipi"; do \
+	@for m in "sankocha sankocha" "json vastupathana" "multipart bahukhanda" "session satrakosha" "accept svikriti" "lipi lipi"; do \
 		set -- $$m; \
 		python3 tools/gen/gen_$$1.py build/gen/$$2.t1 > /dev/null || exit 1; \
 		cmp build/gen/$$2.t1 src/$$2.t1 || { echo "src/$$2.t1 differs from what tools/gen/gen_$$1.py writes"; exit 1; }; \
 		echo "src/$$2.t1 matches tools/gen/gen_$$1.py"; \
 	done
-	@for t in deflate json multipart mpstream session; do python3 tools/gen/test_$$t.py || exit 1; done
+	@for t in deflate json multipart mpstream session accept; do python3 tools/gen/test_$$t.py || exit 1; done
 
 bench: $(T1_ELF)
 	./tests/bench.sh

@@ -9,7 +9,8 @@ fstart = 0
 fend = 0
 tstart = 0
 tend = 0
-# १ when the file name came as filename*=UTF-8''... : it is then percent-encoded
+# १ when the file name came as filename*=UTF-8''... (it is then percent-encoded), २ when it
+# came as filename*=ISO-8859-1''... (percent-encoded, one octet to a character)
 fenc = 0
 # a quoted parameter found by गुणान्वेषणम्
 qs = 0
@@ -111,9 +112,9 @@ def param(src: B, pos, e, w):
     return 0
 
 
-# Find filename*=UTF-8'<language>'<percent-encoded name> (RFC 8187) in the header line
-# मूलम्[स्था .. अन्त्यः). Sets गुणारम्भः and गुणान्तः to the encoded name and returns १, or
-# returns ०: also for any other character set than UTF-8.
+# Find filename*=<charset>'<language>'<percent-encoded name> (RFC 8187) in the header line
+# मूलम्[स्था .. अन्त्यः). Sets गुणारम्भः and गुणान्तः to the encoded name and returns १ for
+# UTF-8, २ for ISO-8859-1 (the two RFC 8187 asks for), ० otherwise.
 def extname(src: B, pos, e):
     global qs, qe
     q = pos
@@ -162,15 +163,22 @@ def extname(src: B, pos, e):
                     if src[y - 1] == 34:
                         x += 1
                         y -= 1
-            x = starts(src, x, y, 43122233341045)
-            if x == 0:
+            cs = 1
+            z = starts(src, x, y, 43122233341045)
+            if z == 0:
+                cs = 2
+                z = starts(src, x, y, 4122262847859159913)
+                if z > 0:
+                    z = starts(src, z, y, 2568493)
+            if z == 0:
                 return 0
+            x = z
             # the language, which may be empty, up to the second "'"
             while x < y:
                 if src[x] == 39:
                     qs = x + 1
                     qe = y
-                    return 1
+                    return cs
                 x += 1
             return 0
         q += 1
@@ -251,10 +259,11 @@ def find(src: B, start, e, bnd: B, bn, key: B, kn, alt: B, an):
                                 fs = qs
                                 fe = qe
                         # filename*= is preferred to filename= when both are sent
-                        if extname(src, d, ce) == 1:
+                        cs = extname(src, d, ce)
+                        if cs > 0:
                             fs = qs
                             fe = qe
-                            fx = 1
+                            fx = cs
                     d = starts(src, h, ce, 250809973108)
                     if d > 0:
                         ts = d
@@ -506,10 +515,11 @@ def sheads():
                         if sfx == 0:
                             sfs = qs
                             sfe = qe
-                    if extname(shbuf, d, ce) == 1:
+                    cs = extname(shbuf, d, ce)
+                    if cs > 0:
                         sfs = qs
                         sfe = qe
-                        sfx = 1
+                        sfx = cs
                 d = starts(shbuf, h, ce, 250809973108)
                 if d > 0:
                     sts = d
@@ -652,7 +662,8 @@ def snameis(key: B, kn, alt: B, an):
     return same(shbuf, sns, sne, alt, an)
 
 
-# Copy शीर्षपात्रम्[आ .. अन्त्यः) into फलम्[० .. फसीमा); with कूटम् १, decoding %HH (० when broken)
+# Copy शीर्षपात्रम्[आ .. अन्त्यः) into फलम्[० .. फसीमा); with कूटम् १, decoding %HH (० when
+# broken); with कूटम् २ also, and each octet from १२८ up (ISO-8859-1) becomes two of UTF-8
 def scopy(start, e, out: B, lim, enc):
     j = 0
     p = start
@@ -661,7 +672,7 @@ def scopy(start, e, out: B, lim, enc):
             return j
         c = shbuf[p]
         p += 1
-        if enc == 1:
+        if enc > 0:
             if c == 37:
                 if (p + 1) < e:
                     a = shex(shbuf[p])
@@ -674,6 +685,13 @@ def scopy(start, e, out: B, lim, enc):
                     p += 2
                 else:
                     return 0
+        if enc == 2:
+            if c > 127:
+                if j + 1 == lim:
+                    return j
+                out[j] = 192 + (c >> 6)
+                j += 1
+                c = 128 + (c & 63)
         out[j] = c
         j += 1
     return j

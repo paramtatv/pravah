@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export YANTRA_STEPS=10000000
 # the same sources as T1_SRCS in the Makefile
-T1_SRCS="src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/bahukhanda.t1 src/satrakosha.t1 src/seva.t1 src/sevaka.t1 src/pravaha.t1"
+T1_SRCS="src/sha256.t1 src/kosha_bridge.t1 src/resilience.t1 src/otel.t1 src/lipi.t1 src/sankocha.t1 src/vastupathana.t1 src/bahukhanda.t1 src/satrakosha.t1 src/svikriti.t1 src/seva.t1 src/sevaka.t1 src/pravaha.t1"
 
 echo "=== प्रवाह (Pravaha) v0.6 — Sassembly v1.2.1 (.t1) measurements ==="
 echo "What this measures: cold process start of small programs, and one sequential"

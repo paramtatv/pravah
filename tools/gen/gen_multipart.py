@@ -15,6 +15,7 @@ NAMES.update(scap="स्रुतसीमा", sready="स्रुतसि�
  sbegin="स्रुतप्रारम्भः", spiece="स्रुतखण्डः", sheads="शीर्षविवेचनम्", snext="स्रुताग्रिमम्", sdata="स्रुतवर्णः", snameis="स्रुतनामसमम्",
  scopy="शीर्षप्रतिलिपिः", shex="षोडशाङ्कः", sname="स्रुतनाम", sfname="स्रुतपत्रनाम", sisfile="स्रुतपत्रमस्ति", stype="स्रुतप्रकारः",
  n="गणः", b="तलम्", hb="शीतलम्", dend="सारान्त्यः", k="पूर्वम्", i="क्र", out="फलम्", lim="फसीमा", enc="कूटम्", a="उच्चम्")
+NAMES.update(cs="अक्षरविधिः", z="परः")
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "multipart_src.py"), encoding="utf8").read().replace("from rt import B, W\n", "")
 head = """मण्डलम् बहुखण्डः ॥
 
