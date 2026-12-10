@@ -864,6 +864,14 @@ xn 'Allow: POST, PATCH, OPTIONS' 2
 xn 'Vary: Origin' 9                                                    # every response but /प्रवेशः and the 400
 [ "$(printf '%s\n' "$X_RESP" | grep -a -c 'Access-Control-Allow-Origin: https://evil')" = "0" ]
 [ "$(printf '%s\n' "$X_RESP" | grep -a -c '^Access-Control-')" = "9" ]
+# the protective headers on every response a route or the framework's routing answers (not on GET *)
+xn 'X-Content-Type-Options: nosniff' 10
+xn 'Cross-Origin-Resource-Policy: same-origin' 10
+# one access-log line per response on standard output: method, target as sent, status, octets sent
+[ "$(grep -a -c -E '^[A-Z]+ [^ ]+ [0-9]{3} [0-9]+$' "$TEST_DIR/x.out")" = "10" ] || { echo "access log:"; cat "$TEST_DIR/x.out"; exit 1; }
+grep -a -q -E '^GET /abhivaadanam 301 [0-9]+$' "$TEST_DIR/x.out"
+grep -a -q -E '^OPTIONS \* 204 [0-9]+$' "$TEST_DIR/x.out"
+grep -a -q -E '^POST /gananaa/yogah 201 [0-9]+$' "$TEST_DIR/x.out"
 rm -f "$XR/सत्रयुगम्"             # as the first run found it
 X_REPLAY=$(replay "$XR" "$TEST_DIR/x.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/x.err" "$X_REPLAY"
@@ -874,7 +882,7 @@ NS_RESP=$(curl -si 'http://127.0.0.1:18328/smaranam' --next -si 'http://127.0.0.
 wait "$APP_PID"
 expect_codes "$NS_RESP" "503 503 200" "sessions without a start number"
 [ "$(printf '%s\n' "$NS_RESP" | grep -a -c 'Set-Cookie\|Vary: Origin\|Access-Control')" = "0" ]
-echo "✓ Redirects, other origins and OPTIONS * verified (14 reqs): 301 to a route in the script that was asked; origins listed in a file named back (in any letter case), an unlisted one never; a route's own preflight answer with its methods and its request headers; a header the page may read; a route closed to other origins; OPTIONS * with every method; GET * refused; no sessions when the start number cannot be kept; identical replay"
+echo "✓ Redirects, other origins and OPTIONS * verified (14 reqs): 301 to a route in the script that was asked; origins listed in a file named back (in any letter case), an unlisted one never; a route's own preflight answer with its methods and its request headers; a header the page may read; a route closed to other origins; protective headers and an access-log line for each response; OPTIONS * with every method; GET * refused; no sessions when the start number cannot be kept; identical replay"
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

@@ -8,6 +8,12 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: protective headers and an access log
+- **`सुरक्षाशीर्षाणि`** (off by default): `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` on every response the framework sends for a route.
+- **`प्रवेशपत्रकम्`** (off by default): one line per response on standard output when serving a socket: method, target, status, octets sent.
+- A hook that runs before every route is not added: Sassembly v1.2.1 has no function values (`वृत्तिस्थानम्` is only proposed). The README shows the loop pattern instead.
+- **Example:** turns both on.
+
 ### Added: written responses longer than 64 KiB
 - **`उत्तरसीमा`** (default 16 MiB): the response buffer grows as the application writes, instead of stopping at 65,536 octets with a `500`. Beyond `उत्तरसीमा` the response is still `500`. `पत्रसीमा` is now checked against the file's length, not only against the buffer, so a buffer grown by a long written response does not let a longer file through.
 - **Example:** `GET /गणना/क्रमः?सङ्ख्या=N` writes the numbers 1..N; it allows itself 512 KiB.

@@ -99,6 +99,9 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | A file as the response | `पत्रोत्तरम्` parameter, directory: serves a file from the granted file root (`YANTRA_FILES`), with `index.html` for a directory, the Content-Type from the extension and an `ETag`. `पत्रसीमा` is the longest file served (16 MiB unless you change it) |
 | Validators | `उत्तरचिह्नम्` gives the body written so far an `ETag` (`W/"<CRC-32>-<length>"`) and answers `304` with no body when the request's `If-None-Match` names it. `पत्रोत्तरम्` calls it for you |
 | Send | `प्रेषणम्` |
+| Protective headers | `सुरक्षाशीर्षाणि` `१`: every response the framework sends for a route carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin` (what `helmet` adds in Node.js, without its `Content-Security-Policy` and with no `Strict-Transport-Security`, as this server speaks plain HTTP). Off unless set |
+| Access log | `प्रवेशपत्रकम्` `१`: one line on standard output per response when serving a socket: method, target as sent, status, octets sent with the headers (`GET /namaste 200 334`). Off unless set; offline, standard output is the wire and nothing is logged |
+| Before every route | Sassembly has no function values yet, so there is no `use(fn)`: code that must run before every route goes at the top of the application's loop, after `प्रतीक्षा`. To answer there and skip the route, set `स्थितिः` and clear the route number your loop dispatches on, as the example does for its session routes when it has no start number |
 | Compression | automatic: a text response of 256 octets or more is sent as gzip when the client accepts it and it is smaller. Set `सङ्कोचइष्टः` to `०` to turn it off; `सङ्कोचसीमा` is the longest body it is tried on (1 MiB); `सङ्कोचःॱशृङ्खलासीमा` (32) trades output size for instructions |
 | Offline input | `निवेशः` buffer, length, echo: feed a connection's octets from memory, with no socket. For tests, fuzzing and command-line tools |
 | Many connections | `प्रतीक्षा` yields each request as it becomes complete, on whichever connection, and `सम्पर्कः` is that connection's number; the application's loop does not change. The framework keeps each open connection's unread octets and reading progress in a table of `सम्पर्कसीमा` places (8 unless you set it first, at most 64, 73,728 octets each); a connection beyond that is answered `503` and counted in `अस्वीकृतगणः`. Today this is reached only offline, through `बहुनिवेशः` buffer, length, echo, whose buffer holds records of connection number, length and octets in arrival order: the socket device still serves one client |
@@ -111,7 +114,7 @@ Limits to know: a request body is at most 65,536 octets. A response the applicat
 
 ## What is in the repository
 
-The framework is six modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/seva.t1`, 8,474 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is six modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/seva.t1`, 9,133 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
@@ -198,20 +201,20 @@ Other headers are not signed, and there is one key for all clients.
 
 ## Measurements
 
-From `make bench` on one Apple M5 Max (Darwin arm64), run three times; a range is the lowest and highest of those runs. This is not a benchmark study.
+From `make bench` on one Apple M5 Max (Darwin arm64), run three times; a range is the lowest and highest of those runs, and both columns come from the same runs. The host was busier than for earlier figures: Node.js itself started about 40% slower. This is not a benchmark study.
 
 | What was measured | Pravaha v0.6 | Node.js `v26.9.0`, same host |
 |---|---|---|
-| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.08`–`0.12 s` total, about `4`–`6 ms` each | `1.69 s` total, about `85 ms` each (one run) |
+| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.10`–`0.11 s` total, about `5 ms` each | `2.36`–`2.51 s` total, about `120 ms` each |
 | Peak resident memory of that process | `2.6 MB` | `44.4 MB` |
-| Cold process start + 100-case fuzz of the framework, 20 runs | `0.11`–`0.12 s` total | not measured |
-| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.20`–`0.23 s` | not measured |
-| Compile the 12 source files to an ELF | `3.1`–`3.4 s` | not applicable |
-| Sizes | `255.1 KB` ELF, `238.7 KB` server ELF, `5.4 MB` translated host image | — |
+| Cold process start + 100-case fuzz of the framework, 20 runs | `0.13`–`0.14 s` total | not measured |
+| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.26`–`0.34 s` | not measured |
+| Compile the 12 source files to an ELF | `3.9`–`4.5 s` | not applicable |
+| Sizes | `263.9 KB` ELF, `247.4 KB` server ELF, `6.0 MB` translated host image | — |
 
 How to read this:
 
-- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 5.4 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
+- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 6.0 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
 - The 50-request figure is one sequential client talking to an emulated server. It is a smoke test that keep-alive works, not a throughput number.
 - The Pravaha start-up figure runs the cached translated image directly. Going through the `sassembly-run` wrapper is slower, because the wrapper hashes the ELF to find the cached image on every run.
 
@@ -268,7 +271,7 @@ What `make test` checks:
 13. Uploads on many connections, offline: two uploads interleaved piece by piece on two connections while a third is served, a pipelined request after each, and two uploads that end early, each reported to the application once. Then 480,000 octets over the socket to the built-in server, by Content-Length and chunked, with the Adler-32 checked against the value zlib gives; exact replay.
 14. A multipart form read as it arrives, over 10 requests: four parts with a 480,000-octet file, by Content-Length and chunked, with the counts and the sum of the file's octets exact; `PATCH`; `OPTIONS` answered `204` with `Allow`; `405` with `Allow`; no `Allow` on a `404`; exact replay. Then two runs of the example with a file root: the session start number rises, and the first run's cookie opens nothing in the second.
 15. Offline: four connections announced as they open and as they close (by the client, by HTTP/1.0, at the end of input), with each connection's own request count adding up to the total; a body that is not JSON refused on one connection, with the request pipelined after it still answered; two multipart forms read piece by piece on two connections at once, cut inside a header line, inside a boundary, and inside content that begins like the boundary.
-16. Redirects, other origins and `OPTIONS *` over 14 requests: `301` to a route in the script that was asked; origins listed in a file named back in `Access-Control-Allow-Origin` whatever their letter case, an unlisted one never; a preflight answered by the route's own `OPTIONS` answer with its methods and only the request headers it names, and none of that for a path that does not exist; `Access-Control-Expose-Headers` and the header it names on a `POST`; no CORS headers at all from a route closed to other origins; `OPTIONS *` with every method; `GET *` refused; exact replay. Then the example with no file root: its session routes answer `503` and it says nothing about origins.
+16. Redirects, other origins and `OPTIONS *` over 14 requests: `301` to a route in the script that was asked; origins listed in a file named back in `Access-Control-Allow-Origin` whatever their letter case, an unlisted one never; a preflight answered by the route's own `OPTIONS` answer with its methods and only the request headers it names, and none of that for a path that does not exist; `Access-Control-Expose-Headers` and the header it names on a `POST`; no CORS headers at all from a route closed to other origins; the protective headers on every response a route or the routing answers, and one access-log line per response; `OPTIONS *` with every method; `GET *` refused; exact replay. Then the example with no file root: its session routes answer `503` and it says nothing about origins.
 
 The fuzzer is a fixed-seed generator of 100 inputs. It is a regression check, not coverage-guided fuzzing.
 
