@@ -8,6 +8,13 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: longer request bodies, a Content-Security-Policy
+- **`देहसीमा`** (default 65,536): the longest body a route takes whole. The request buffer grows as a longer body arrives; the connection table's places are sized from it. The example allows 1 MiB.
+- **`सुरक्षानीतिशब्दः`:** a `Content-Security-Policy` of the application's choosing on every response; the example sends `default-src 'self'; frame-ancestors 'self'; object-src 'none'`.
+
+### Fixed
+- **Tests:** about 50 checks piped a response into `grep -q` under `set -o pipefail`; once a response was longer than the pipe buffer, `grep` stopping at its first match made the check fail at random. They read a here-string now.
+
 ### Added: protective headers and an access log
 - **`सुरक्षाशीर्षाणि`** (off by default): `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` on every response the framework sends for a route.
 - **`प्रवेशपत्रकम्`** (off by default): one line per response on standard output when serving a socket: method, target, status, octets sent.

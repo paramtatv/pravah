@@ -30,10 +30,10 @@ replay() {  # replay <files dir or ""> <log> <elf>
 same_run() {  # same_run <live stderr file> <replay output>: same octets sent; under the emulator, same step count too
     local sock steps
     sock=$(grep -a "^socket: .*sent sha256" "$1")
-    printf '%s\n' "$2" | grep -a -qF "$sock"
+    grep -a -qF "$sock" <<< "$2"
     if [ -z "$NATIVE_RUN" ]; then
         steps=$(grep -a "^steps:" "$1")
-        printf '%s\n' "$2" | grep -a -qF "$steps"
+        grep -a -qF "$steps" <<< "$2"
     fi
 }
 if [ -n "$NATIVE_RUN" ]; then ENGINE="native ($NATIVE_RUN)"; else ENGINE="yantra-run (emulator)"; fi
@@ -54,13 +54,13 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 
 # 2. Event-loop demo, SHA-256 (FIPS 180-4 "abc" vector), HMAC-SHA256 (RFC 4231 test case 2) & parser fuzzer
 OUT1=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf 2>&1)
-echo "$OUT1" | grep -q "सत्रम्: 1 | कुलनिवेदनानि: 6 | 4/1/1 | सूक्ष्म:2 | काल:2"
+grep -q "सत्रम्: 1 | कुलनिवेदनानि: 6 | 4/1/1 | सूक्ष्म:2 | काल:2" <<< "$OUT1"
 OUT_SHA=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf hash abc 2>&1)
-echo "$OUT_SHA" | grep -q "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+grep -q "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" <<< "$OUT_SHA"
 OUT_HMAC=$(sassembly-run build/pravaha_t1.elf hmac Jefe "what do ya want for nothing?" 2>&1)
-echo "$OUT_HMAC" | grep -q "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+grep -q "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" <<< "$OUT_HMAC"
 OUT_FUZZ=$(YANTRA_FILES="$TEST_DIR" sassembly-run build/pravaha_t1.elf fuzz 2>&1)
-echo "$OUT_FUZZ" | grep -q "प्रहारपरीक्षा | कुलम् 100 | बाधिताः 25"
+grep -q "प्रहारपरीक्षा | कुलम् 100 | बाधिताः 25" <<< "$OUT_FUZZ"
 echo "✓ Event-loop demo, SHA-256 & HMAC-SHA256 published test vectors, 100-case parser fuzzer (25/25 traversal paths refused) verified"
 
 wait_listen() {
@@ -155,12 +155,12 @@ wait "$PID"
 #  22    the untampered seq-3 request                200
 expect_codes "$RES_RESP" "200 200 200 200 429 502 502 200 503 503 503 200 502 503 401 200 401 200 401 401 401 200" \
     "rate limiter / circuit breaker / signed-request sequence"
-echo "$RES_RESP" | grep -a -q '{"rate":429}'
-echo "$RES_RESP" | grep -a -q '{"db":502}'
-echo "$RES_RESP" | grep -a -q '{"cb":503}'
-echo "$RES_RESP" | grep -a -q '{"state":1,"faults":2}'
-echo "$RES_RESP" | grep -a -q '{"sig":401}'
-echo "$RES_RESP" | grep -a -q '{"sig":"ok"}'
+grep -a -q '{"rate":429}' <<< "$RES_RESP"
+grep -a -q '{"db":502}' <<< "$RES_RESP"
+grep -a -q '{"cb":503}' <<< "$RES_RESP"
+grep -a -q '{"state":1,"faults":2}' <<< "$RES_RESP"
+grep -a -q '{"sig":401}' <<< "$RES_RESP"
+grep -a -q '{"sig":"ok"}' <<< "$RES_RESP"
 echo "✓ Live keep-alive session verified (22 reqs): bucket drains then refills, breaker opens/half-opens on real bridge faults, signed requests refuse replay and tampering"
 
 # 3b. Without a key file the signed route is unavailable (no built-in default key)
@@ -207,9 +207,9 @@ if [ -f "$KOSHA_ELF" ]; then
     exec 3<&- 3>&-
     wait "$PID2"
     expect_codes "$DB_RESP" "502 502 503 503 503 200 200 200" "breaker recovery against a real KoshaDB"
-    echo "$DB_RESP" | grep -a -q '{"rows":3,"sum":75500,"crc":1}'
-    echo "$DB_RESP" | grep -a -q '{"state":0,"faults":0}'
-    echo "$DB_RESP" | grep -a -q '{"id":102,"val1":26500,"val2":1}'
+    grep -a -q '{"rows":3,"sum":75500,"crc":1}' <<< "$DB_RESP"
+    grep -a -q '{"state":0,"faults":0}' <<< "$DB_RESP"
+    grep -a -q '{"id":102,"val1":26500,"val2":1}' <<< "$DB_RESP"
     echo "✓ KoshaDB integration verified: CRC-32C pages read through the bridge; breaker OPEN -> HALF-OPEN -> CLOSED once the DB appears"
 else
     KOSHA_SKIPPED=1
@@ -231,11 +231,11 @@ SEC_RESP=$(curl -si --path-as-is \
     --next -si 'http://127.0.0.1:18303/api/%2e%2e/secret' \
     --next -si 'http://127.0.0.1:18303/metrics')
 wait "$PID3"
-echo "$SEC_RESP" | grep -q "X-Trace-Id: ${TRACE_ID}"
-echo "$SEC_RESP" | grep -q 'HTTP/1.1 403 Forbid'
-echo "$SEC_RESP" | grep -q '{"error":403}'
-echo "$SEC_RESP" | grep -q 'pravaha_blocked 2'
-echo "$SEC_RESP" | grep -q 'pravaha_traces 1'
+grep -q "X-Trace-Id: ${TRACE_ID}" <<< "$SEC_RESP"
+grep -q 'HTTP/1.1 403 Forbid' <<< "$SEC_RESP"
+grep -q '{"error":403}' <<< "$SEC_RESP"
+grep -q 'pravaha_blocked 2' <<< "$SEC_RESP"
+grep -q 'pravaha_traces 1' <<< "$SEC_RESP"
 echo "✓ Request-target validation (2x 403 for traversal paths), X-Trace-Id echo & /metrics counters verified"
 
 # 6b. The built-in server is an application on the framework: Devanagari and Latin names for the same
@@ -257,19 +257,19 @@ FW_RESP=$(curl -si --raw "$B/स्वास्थ्यम्" \
     --next -si --raw --http1.0 "$B/api/stream")
 wait "$PID5"
 expect_codes "$FW_RESP" "200 200 200 200 200 200 200 401 405 200 200" "built-in server on the framework"
-echo "$FW_RESP" | grep -a -q '{"स्थितिः":"कुशलम्"}'
-echo "$FW_RESP" | grep -a -q '{"सङ्ख्या":10,"फिबोनाची":55}'
-echo "$FW_RESP" | grep -a -q '{"n":10,"fib":55}'
-echo "$FW_RESP" | grep -a -q '{"सारः":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}'
-echo "$FW_RESP" | grep -a -q '{"hmac":"9307b3b915efb5171ff14d8cb55fbcc798c6c0ef1456d66ded1a6aa723a58b7b"}'
-echo "$FW_RESP" | grep -a -q '{"auth":"ok","token":108}'
-echo "$FW_RESP" | grep -a -q '{"error":"unauth"}'
-echo "$FW_RESP" | grep -a -q '{"error":405}'
+grep -a -q '{"स्थितिः":"कुशलम्"}' <<< "$FW_RESP"
+grep -a -q '{"सङ्ख्या":10,"फिबोनाची":55}' <<< "$FW_RESP"
+grep -a -q '{"n":10,"fib":55}' <<< "$FW_RESP"
+grep -a -q '{"सारः":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}' <<< "$FW_RESP"
+grep -a -q '{"hmac":"9307b3b915efb5171ff14d8cb55fbcc798c6c0ef1456d66ded1a6aa723a58b7b"}' <<< "$FW_RESP"
+grep -a -q '{"auth":"ok","token":108}' <<< "$FW_RESP"
+grep -a -q '{"error":"unauth"}' <<< "$FW_RESP"
+grep -a -q '{"error":405}' <<< "$FW_RESP"
 # chunked for the HTTP/1.1 GET and HEAD; two 11-octet chunks and the end mark; one plain body for HTTP/1.0
 [ "$(echo "$FW_RESP" | grep -a -c 'Transfer-Encoding: chunked')" = 2 ]
 [ "$(echo "$FW_RESP" | tr -d '\r' | grep -a -c '^b$')" = 2 ]
 [ "$(echo "$FW_RESP" | tr -d '\r' | grep -a -c '^0$')" = 1 ]
-echo "$FW_RESP" | grep -a -q '^{"chunk":1}{"chunk":2}$'
+grep -a -q '^{"chunk":1}{"chunk":2}$' <<< "$FW_RESP"
 FW_REPLAY=$(replay "$TEST_DIR" "$TEST_DIR/fw.log" build/pravaha_tcp.elf 2>&1)
 same_run "$TEST_DIR/fw.err" "$FW_REPLAY"
 echo "✓ Built-in server on the framework verified (11 reqs): both scripts, SHA-256/HMAC routes, streamed response (chunked, HTTP/1.0, HEAD), 405, exact replay"
@@ -297,14 +297,14 @@ APP_RESP=$(curl -si "$A/" \
     --next -si -H 'Connection: close' "$A/gananaa/vargah?sankhyaa=99999999")
 wait "$APP_PID"
 expect_codes "$APP_RESP" "200 200 200 200 200 201 201 200 200 404 405 403 400" "framework example application"
-echo "$APP_RESP" | grep -a -q '{"sandeshah":"नमस्ते विश्व"}'
-echo "$APP_RESP" | grep -a -q '{"सन्देशः":"नमस्ते विश्व"}'
-echo "$APP_RESP" | grep -a -q '{"sankhyaa":12,"vargah":144}'
-echo "$APP_RESP" | grep -a -q '{"सङ्ख्या":9,"वर्गः":81}'
-echo "$APP_RESP" | grep -a -q '{"kula_yogah":40}'
-echo "$APP_RESP" | grep -a -q '{"कुल योगः":42}'
-echo "$APP_RESP" | grep -a -q '{"फलानि":\["आम्रम्","कदली",108,true\]}'
-echo "$APP_RESP" | grep -a -q '{"doshah":405}'
+grep -a -q '{"sandeshah":"नमस्ते विश्व"}' <<< "$APP_RESP"
+grep -a -q '{"सन्देशः":"नमस्ते विश्व"}' <<< "$APP_RESP"
+grep -a -q '{"sankhyaa":12,"vargah":144}' <<< "$APP_RESP"
+grep -a -q '{"सङ्ख्या":9,"वर्गः":81}' <<< "$APP_RESP"
+grep -a -q '{"kula_yogah":40}' <<< "$APP_RESP"
+grep -a -q '{"कुल योगः":42}' <<< "$APP_RESP"
+grep -a -q '{"फलानि":\["आम्रम्","कदली",108,true\]}' <<< "$APP_RESP"
+grep -a -q '{"doshah":405}' <<< "$APP_RESP"
 APP_REPLAY=$(replay "" "$TEST_DIR/app.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/app.err" "$APP_REPLAY"
 echo "✓ Framework app verified (13 reqs): Devanagari and Latin routes, query, body, JSON lists, 404/405/403/400, exact replay"
@@ -320,12 +320,12 @@ raw_session() {  # raw_session <port> <tag> <request octets>: prints everything 
 }
 PIPE_RESP=$(raw_session 18306 pipe $'GET /namaste HTTP/1.1\r\nHost: x\r\n\r\nPOST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n41GET /suuchii HTTP/1.0\r\n\r\n')
 expect_codes "$PIPE_RESP" "200 201 200" "three pipelined requests (the last one HTTP/1.0)"
-echo "$PIPE_RESP" | grep -a -q '{"kula_yogah":41}'
+grep -a -q '{"kula_yogah":41}' <<< "$PIPE_RESP"
 # a JSON body that is not JSON is refused by the framework, and the request after it is still answered
 JPIPE_RESP=$(raw_session 18329 jpipe $'POST /vastu HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 8\r\n\r\n{"a":1,}GET /suuchii HTTP/1.0\r\n\r\n')
 expect_codes "$JPIPE_RESP" "400 200" "a body that is not JSON, then a pipelined request"
-echo "$JPIPE_RESP" | grep -a -q '{"doshah":400}'
-BIG_RESP=$(raw_session 18307 big $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 70000\r\n\r\n')
+grep -a -q '{"doshah":400}' <<< "$JPIPE_RESP"
+BIG_RESP=$(raw_session 18307 big $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 1048577\r\n\r\n')   # the example's देहसीमा is 1 MiB
 expect_codes "$BIG_RESP" "413" "request body over the limit"
 CHUNK_RESP=$(raw_session 18308 chunk $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: gzip\r\n\r\n')
 expect_codes "$CHUNK_RESP" "501" "a transfer coding other than chunked"
@@ -348,22 +348,22 @@ PAR_RESP=$(curl -si "$P/janah/राम" \
     --next -si -H 'Expect: 100-continue' -H 'Connection: close' -d 2 "$P/gananaa/yogah")
 wait "$APP_PID"
 expect_codes "$PAR_RESP" "200 200 200 400 404 404 405 201 100 201" "path parameters, chunked upload, Expect"
-echo "$PAR_RESP" | grep -a -q '{"naama":"राम"}'
-echo "$PAR_RESP" | grep -a -q '{"नाम":"sita devi"}'
-echo "$PAR_RESP" | grep -a -q '{"phalam":42}'
-echo "$PAR_RESP" | grep -a -q '{"kula_yogah":40}'
-echo "$PAR_RESP" | grep -a -q '{"kula_yogah":42}'
+grep -a -q '{"naama":"राम"}' <<< "$PAR_RESP"
+grep -a -q '{"नाम":"sita devi"}' <<< "$PAR_RESP"
+grep -a -q '{"phalam":42}' <<< "$PAR_RESP"
+grep -a -q '{"kula_yogah":40}' <<< "$PAR_RESP"
+grep -a -q '{"kula_yogah":42}' <<< "$PAR_RESP"
 PAR_REPLAY=$(replay "" "$TEST_DIR/par.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/par.err" "$PAR_REPLAY"
 # a chunked body in three chunks with an extension and a trailer, then a pipelined request
 CK_RESP=$(raw_session 18313 ck $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n1;x=y\r\n4\r\n1\r\n0\r\n0\r\nX-T: 1\r\n\r\nGET /suuchii HTTP/1.0\r\n\r\n')
 expect_codes "$CK_RESP" "201 200" "chunked body with extension and trailer, then a pipelined request"
-echo "$CK_RESP" | grep -a -q '{"kula_yogah":40}'
+grep -a -q '{"kula_yogah":40}' <<< "$CK_RESP"
 CKL_RESP=$(raw_session 18314 ckl $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n')
 expect_codes "$CKL_RESP" "400" "Transfer-Encoding together with Content-Length"
 CKB_RESP=$(raw_session 18315 ckb $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n')
 expect_codes "$CKB_RESP" "400" "a chunk size that is not hexadecimal"
-CKH_RESP=$(raw_session 18316 ckh $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n20000\r\n')
+CKH_RESP=$(raw_session 18316 ckh $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n100001\r\n')   # past the example's 1 MiB
 expect_codes "$CKH_RESP" "413" "a chunk past the body limit"
 echo "✓ Path parameters, chunked request bodies (extension, trailer, pipelining, 400 / 413 refusals) and Expect: 100-continue verified"
 
@@ -475,22 +475,26 @@ echo "✓ Confinement verified: $n traversal and dotfile attempts (encoded, doub
 live "$TEST_DIR" "$TEST_DIR/lim.log" 18319 build/namaste.elf > "$TEST_DIR/lim.out" 2> "$TEST_DIR/lim.err" &
 PID8=$!
 wait_listen "$TEST_DIR/lim.err"
-S='http://127.0.0.1:18319'; O="$TEST_DIR/lim"
+S='http://127.0.0.1:18319'; O="$TEST_DIR/lim"; J='Content-Type: application/json'
+printf '{"naama":"diirgha","aayuh":7,"suuchii":[%s0]}' "$(printf '0,%.0s' $(seq 1 149999))" > "$TEST_DIR/long.json"
+[ "$(wc -c < "$TEST_DIR/long.json" | tr -d ' ')" = "300041" ]
 head -c 131072 "$PUB/huge.bin" > "$PUB/fits.bin"
 curl -s -D "$O.h1" -o "$O.r1" "$S/पत्राणि/fits.bin" \
     --next -s -D "$O.h2" -o "$O.r2" "$S/gananaa/kramah?sankhyaa=30000" \
     --next -s -D "$O.h3" -o "$O.r3" "$S/patraani/huge.bin" \
     --next -s -D "$O.h4" -o "$O.r4" "$S/patraani/huge.txt" \
     --next -s -D "$O.h5" -o "$O.r5" "$S/गणना/क्रमः?सङ्ख्या=100000" \
-    --next -s -D "$O.h6" -o "$O.r6" -H 'Connection: close' "$S/patraani/big.txt"
+    --next -s -D "$O.h6" -o "$O.r6" -H "$J" --data-binary "@$TEST_DIR/long.json" "$S/vastu" \
+    --next -s -D "$O.h7" -o "$O.r7" -H 'Connection: close' "$S/patraani/big.txt"
 wait "$PID8"
-LIM_CODES=$(for i in 1 2 3 4 5 6; do head -n 1 "$O.h$i"; done)
-expect_codes "$LIM_CODES" "200 200 500 500 500 200" "an application's file and response limits"
-cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r6" "$PUB/big.txt"
+LIM_CODES=$(for i in 1 2 3 4 5 6 7; do head -n 1 "$O.h$i"; done)
+expect_codes "$LIM_CODES" "200 200 500 500 500 200 200" "an application's file, response and request body limits"
+grep -a -q -F '{"naama":"diirgha","aayuh":7,"prakaarah":4}' "$O.r6"     # a 300,041-octet JSON body read whole
+cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r7" "$PUB/big.txt"
 [ "$(wc -c < "$O.r2" | tr -d ' ')" = "168923" ]                     # {"sankhyaa":30000,"kramah":[1,...,30000]}
 grep -a -q -F ',29999,30000]}' "$O.r2"
 grep -a -q -F '{"दोषः":500}' "$O.r5"
-echo "✓ File and response limits verified: a file of exactly पत्रसीमा octets is served, longer ones are 500 (also after the buffer grew past पत्रसीमा); a written response of 168,923 octets is sent whole, one over उत्तरसीमा is 500, and the server carries on"
+echo "✓ File and response limits verified: a file of exactly पत्रसीमा octets is served, longer ones are 500 (also after the buffer grew past पत्रसीमा); a written response of 168,923 octets is sent whole, one over उत्तरसीमा is 500; a 300,041-octet JSON body is read whole under a देहसीमा of 1 MiB; and the server carries on"
 export YANTRA_STEPS=100000000
 
 # 9. Request bodies and cookies (examples/namaste.t1): form fields, JSON members, cookies read and set
@@ -517,7 +521,7 @@ FORM_RESP=$(curl -si -d 'naama=राम+शर्मा&aayuh=42' "$F/prapatram
     --next -si -H 'Connection: close' "$F/विस्मरणम्" | tr -d '\r')
 wait "$APP_PID"
 expect_codes "$FORM_RESP" "200 200 200 200 200 200 200 200 400 400 200 200 200 200 200 200 200 200" "forms, JSON bodies and cookies"
-has() { printf '%s\n' "$FORM_RESP" | grep -a -q -F -- "$1" || { echo "missing in the form/JSON/cookie responses: $1"; exit 1; }; }
+has() { grep -a -q -F -- "$1" <<< "$FORM_RESP" || { echo "missing in the form/JSON/cookie responses: $1"; exit 1; }; }
 has '{"naama":"राम शर्मा","aayuh":42}'
 has '{"नाम":"सीता & गीता = 100%","आयुः":7}'
 has '{"naama":"a+b\"c","aayuh":9}'                   # the first of two fields with one name
@@ -576,7 +580,7 @@ NEST_RESP=$(curl -si -H "$J" -d '{"ग्राहकः":{"नाम":"रा�
     --next -si -H 'Connection: close' "$N/satram" | tr -d '\r')
 wait "$APP_PID"
 expect_codes "$NEST_RESP" "200 200 200 200 400 200 200 400 400 400 400 200 200 200 401 401 401 401 401 401" "nested JSON, multipart forms and signed cookies"
-has() { printf '%s\n' "$NEST_RESP" | grep -a -q -F -- "$1" || { echo "missing in the nested JSON / multipart / signed cookie responses: $1"; exit 1; }; }
+has() { grep -a -q -F -- "$1" <<< "$NEST_RESP" || { echo "missing in the nested JSON / multipart / signed cookie responses: $1"; exit 1; }; }
 has '{"ग्राहकः":"राम","वस्तूनि":3,"अपचयः":-1.25,"योगः":36.75}'     # 25.00 + 3.00 + 10.00 - 1.25
 has '{"graahakah":"Sita","vastuuni":1,"apachayah":-10.00,"yogah":-1.00}'   # below a hundredth is dropped; below zero
 has '{"ग्राहकः":"","वस्तूनि":5,"अपचयः":0.00,"योगः":201.50}'        # text is not a price; 1.99 x 100; 2.5 is not a count
@@ -688,7 +692,7 @@ SESS_RESP=$(curl -si "$Z/smaranam?naama=%E0%A4%B0%E0%A4%BE%E0%A4%AE" \
     --next -si --data-binary "@$TEST_DIR/lines.txt" "$Z/aarohanam?siimaa=1000" | tr -d '\r')
 wait "$APP_PID"
 expect_codes "$SESS_RESP" "200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 413" "sessions, uploads in pieces and filename*="
-has() { printf '%s\n' "$SESS_RESP" | grep -a -q -F -- "$1" || { echo "missing in the session / upload responses: $1"; exit 1; }; }
+has() { grep -a -q -F -- "$1" <<< "$SESS_RESP" || { echo "missing in the session / upload responses: $1"; exit 1; }; }
 has '{"navam":true,"aagamanaani":1,"naama":"राम","satraani":1}'
 has "Set-Cookie: satrachihnam=1-1-0.$C1; Path=/; HttpOnly; SameSite=Lax"
 has '{"नवम्":false,"आगमनानि":2,"नाम":"राम","सत्राणि":1}'            # the same visitor, by the cookie alone
@@ -708,7 +712,7 @@ has '{"दैर्घ्यम्":200000,"पङ्क्तयः":8000}'    
 has '{"shiirshakam":"extended","patranaama":"चित्रम्.png","prakaarah":"image/png","dairghyam":3,"yogah":294}'   # filename*= is preferred and decoded
 has '{"shiirshakam":"broken","patranaama":"","prakaarah":"","dairghyam":3,"yogah":294}'                        # a broken encoding gives no name
 has '{"doshah":413}'                                                # the application refused the rest of an upload
-printf '%s\n' "$SESS_RESP" | tail -8 | grep -a -q '^Connection: close'
+awk '/^HTTP\/1\.1 /{b=""} {b=b $0 "\n"} END{printf "%s", b}' <<< "$SESS_RESP" | grep -a -c '^Connection: close' | grep -q '^1$'   # in the last response
 [ "$(cat "$SROOT/सत्रयुगम्")" = "1" ]
 rm -f "$SROOT/सत्रयुगम्"          # the replay must find the counter as the first run did: absent
 SESS_REPLAY=$(replay "$SROOT" "$TEST_DIR/sess.log" build/namaste.elf 2>&1)
@@ -748,8 +752,8 @@ BIG_RESP=$(curl -s --data-binary "@$TEST_DIR/big.txt" http://127.0.0.1:18323/api
     --next -s -H 'Connection: close' http://127.0.0.1:18323/health)
 wait "$BIG_PID"
 # both uploads whole (Adler-32 3768974371 is what zlib gives for the file), each in more than one piece
-printf '%s' "$BIG_RESP" | grep -a -q '^{"length":480000,"pieces":[0-9]*,"adler32":3768974371}{"दैर्घ्यम्":480000,"खण्डाः":[0-9]*,"योगचिह्नम्":3768974371}{"status":"ok"}$' || { echo "large upload: got $BIG_RESP"; exit 1; }
-! printf '%s' "$BIG_RESP" | grep -a -q '"pieces":1,'
+grep -a -q '^{"length":480000,"pieces":[0-9]*,"adler32":3768974371}{"दैर्घ्यम्":480000,"खण्डाः":[0-9]*,"योगचिह्नम्":3768974371}{"status":"ok"}$' <<< "$BIG_RESP" || { echo "large upload: got $BIG_RESP"; exit 1; }
+! grep -a -q '"pieces":1,' <<< "$BIG_RESP"
 BIG_REPLAY=$(replay "" "$TEST_DIR/big.log" build/pravaha_tcp.elf 2>&1)
 same_run "$TEST_DIR/big.err" "$BIG_REPLAY"
 echo "✓ Uploads in pieces verified: two uploads interleaved piece by piece on two connections while a third is served, pipelined requests after each, two uploads that end early reported once each; 480,000 octets over the socket by Content-Length and chunked, checksum exact; exact replay"
@@ -770,7 +774,7 @@ MPS_RESP=$(curl -si -F 'shiirshakam=hello world' -F "patram=@$TEST_DIR/big.txt;f
     --next -si -H 'Connection: close' -X OPTIONS "$G/janah/x" | tr -d '\r')
 wait "$APP_PID"
 expect_codes "$MPS_RESP" "200 200 200 200 201 204 405 404 405 204" "a multipart form in pieces, PATCH, OPTIONS"
-has() { printf '%s\n' "$MPS_RESP" | grep -a -q -F -- "$1" || { echo "missing in the multipart-in-pieces / method responses: $1"; exit 1; }; }
+has() { grep -a -q -F -- "$1" <<< "$MPS_RESP" || { echo "missing in the multipart-in-pieces / method responses: $1"; exit 1; }; }
 # four parts, two of them files: 480,000 + 5 octets, far past the body limit; the text fields are 11 + 1 octets; "small.txt" is 9
 has '{"khandaah":4,"patraani":2,"dairghyam":480005,"yogah":'"$((BIG_SUM + 314))"',"paathadairghyam":12,"naamadairghyam":9}'
 has '{"खण्डाः":1,"पत्राणि":1,"दैर्घ्यम्":480000,"योगः":'"$BIG_SUM"',"पाठदैर्घ्यम्":0,"नामदैर्घ्यम्":7}'      # the same file, chunked
@@ -793,9 +797,9 @@ Y1=$(curl -si -H 'Connection: close' 'http://127.0.0.1:18325/smaranam' | tr -d '
 live "$YUGA" "$TEST_DIR/y2.log" 18326 build/namaste.elf > "$TEST_DIR/y2.out" 2> "$TEST_DIR/y2.err" &
 Y_PID=$!; wait_listen "$TEST_DIR/y2.err"
 Y2=$(curl -si -H "Cookie: satrachihnam=1-1-0.$(ck 1-1-0)" -H 'Connection: close' 'http://127.0.0.1:18326/smaranam' | tr -d '\r'); wait "$Y_PID"
-printf '%s\n' "$Y1" | grep -a -q -F "Set-Cookie: satrachihnam=1-1-0.$(ck 1-1-0); Path=/; HttpOnly; SameSite=Lax"
-printf '%s\n' "$Y2" | grep -a -q -F "Set-Cookie: satrachihnam=2-1-0.$(ck 2-1-0); Path=/; HttpOnly; SameSite=Lax"
-printf '%s\n' "$Y2" | grep -a -q -F '{"navam":true,"aagamanaani":1,"naama":"","satraani":1}'    # the first run's cookie was not taken
+grep -a -q -F "Set-Cookie: satrachihnam=1-1-0.$(ck 1-1-0); Path=/; HttpOnly; SameSite=Lax" <<< "$Y1"
+grep -a -q -F "Set-Cookie: satrachihnam=2-1-0.$(ck 2-1-0); Path=/; HttpOnly; SameSite=Lax" <<< "$Y2"
+grep -a -q -F '{"navam":true,"aagamanaani":1,"naama":"","satraani":1}' <<< "$Y2"    # the first run's cookie was not taken
 [ "$(cat "$YUGA/सत्रयुगम्")" = "2" ]
 echo "✓ Multipart in pieces, methods and the session start number verified (12 reqs): a form of four parts with a 480,000-octet file read as it arrives, by Content-Length and chunked, counts and sums exact; PATCH; OPTIONS answered 204 with Allow, 405 with Allow, no Allow on a 404; exact replay; a start number that rises with each run, so a cookie from the run before opens nothing"
 
@@ -867,6 +871,7 @@ xn 'Vary: Origin' 9                                                    # every r
 # the protective headers on every response a route or the framework's routing answers (not on GET *)
 xn 'X-Content-Type-Options: nosniff' 10
 xn 'Cross-Origin-Resource-Policy: same-origin' 10
+xn "Content-Security-Policy: default-src 'self'; frame-ancestors 'self'; object-src 'none'" 10
 # one access-log line per response on standard output: method, target as sent, status, octets sent
 [ "$(grep -a -c -E '^[A-Z]+ [^ ]+ [0-9]{3} [0-9]+$' "$TEST_DIR/x.out")" = "10" ] || { echo "access log:"; cat "$TEST_DIR/x.out"; exit 1; }
 grep -a -q -E '^GET /abhivaadanam 301 [0-9]+$' "$TEST_DIR/x.out"
