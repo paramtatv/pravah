@@ -66,3 +66,46 @@ for it in range(20000):
     h = "".join(random.choice("tex/*,;q=0.1 h") for _ in range(random.randint(0, 20)))
     for m in types: q(h, m)
 print("accept ok:", n, "weights")
+
+# Range (RFC 9110 §14.1.2, §14.2), read again with regular expressions
+import re
+def rref(header, size):
+    if size == 0: return 0
+    m = re.fullmatch(r"(?i:bytes)=(.*)", header, re.S)
+    if not m: return 0
+    specs = [s.strip(" \t") for s in m.group(1).split(",")]
+    specs = [s for s in specs if s]
+    if len(specs) != 1: return 0
+    s = specs[0]
+    m = re.fullmatch(r"([0-9]+)-([0-9]*)", s)
+    if m:
+        f = int(m.group(1)); l = int(m.group(2)) if m.group(2) else None
+        if l is not None and l < f: return 0
+        if f >= size: return 1
+        l = size - 1 if l is None else min(l, size - 1)
+        return (f, l)
+    m = re.fullmatch(r"-([0-9]+)", s)
+    if m:
+        n = int(m.group(1))
+        if n == 0: return 1
+        return (max(size - n, 0), size - 1)
+    return 0
+def rng(header, size):
+    b = header.encode(); v = A.byterange(b, 0, len(b), size)
+    return v if v < 2 else (v >> 32, (v & 0xffffffff) - 2)
+rc = [("bytes=0-9", 10, (0, 9)), ("bytes=5-", 10, (5, 9)), ("bytes=-3", 10, (7, 9)), ("bytes=-0", 10, 1),
+      ("bytes=10-", 10, 1), ("bytes=0-0,1-1", 10, 0), ("bytes=9-5", 10, 0), ("items=0-1", 10, 0),
+      ("bytes= 2-4 ,", 10, (2, 4)), ("bytes=-100", 10, (0, 9)), ("BYTES=3-99999999999999999999", 10, (3, 9)),
+      ("bytes=0-", 0, 0), ("bytes=-", 10, 0), ("bytes=1-2-3", 10, 0), ("bytes =0-1", 10, 0)]
+for h, n, want in rc:
+    assert rng(h, n) == want, (h, n, rng(h, n), want)
+    assert rref(h, n) == want, ("ref", h, n, rref(h, n), want)
+k = 0
+for it in range(100000):
+    h = random.choice(["bytes=", "Bytes=", "bytes =", "byte=", "bytes=", "bytes="]) + "".join(
+        random.choice("0123456789-, \t") for _ in range(random.randint(0, 12)))
+    n = random.choice([0, 1, 2, 10, 100, 1000, 16777216])
+    got, want = rng(h, n), rref(h, n)
+    assert got == want, (h, n, got, want)
+    k += 1
+print("range ok:", k, "headers")

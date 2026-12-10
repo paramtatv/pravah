@@ -98,6 +98,7 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Streamed response | `स्रावणम्` sends what is written so far and keeps the response open: chunked for HTTP/1.1, plain and then closed for HTTP/1.0 |
 | A file as the response | `पत्रोत्तरम्` parameter, directory: serves a file from the granted file root (`YANTRA_FILES`), with `index.html` for a directory, the Content-Type from the extension and an `ETag`. `पत्रसीमा` is the longest file served (16 MiB unless you change it) |
 | Validators | `उत्तरचिह्नम्` gives the body written so far an `ETag` (`W/"<CRC-32>-<length>"`) and answers `304` with no body when the request's `If-None-Match` names it. `पत्रोत्तरम्` calls it for you |
+| Part of a body (`Range`) | `खण्डोत्तरम्`, called after `उत्तरचिह्नम्`: one range of octets (`bytes=0-99`, `bytes=100-`, `bytes=-100`) is answered `206` with `Content-Range`, one wholly past the end `416`; several ranges, another unit or an `If-Range` get the whole body. Only a `200` to a `GET` is cut, never compressed, and every `200` says `Accept-Ranges: bytes`. `पत्रोत्तरम्` calls it for you |
 | Send | `प्रेषणम्` |
 | Content negotiation | `प्रकारवरणम्` mask → of the `पाठप्रकारः` types whose bits are set (`१` JSON, `२` text, `४` HTML, ...), the one the client's `Accept` prefers; JSON-first on a tie; `१२` when it accepts none of them (answer `406`). `प्रकारस्वीकार्यता` type → its weight in thousandths. No `Accept` header accepts everything. Send `Vary: Accept` when the answer depends on it (Node.js: `req.accepts`) |
 | Protective headers | `सुरक्षाशीर्षाणि` `१`: every response the framework sends for a route carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin` (what `helmet` adds in Node.js, with no `Strict-Transport-Security`, as this server speaks plain HTTP). Off unless set. `सुरक्षानीतिशब्दः` packed ASCII, a word at a time, gives a `Content-Security-Policy`, sent whenever one is given |
@@ -115,7 +116,7 @@ Limits to know: a request body is at most `देहसीमा` octets (65,536
 
 ## What is in the repository
 
-The framework is seven modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/svikriti.t1`, `src/seva.t1`, 9,610 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is seven modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/svikriti.t1`, `src/seva.t1`, 9,848 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
@@ -124,7 +125,7 @@ The framework is seven modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupath
 | `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a member or a list element, decodes a string, reads a number |
 | `बहुखण्डः` | `src/bahukhanda.t1` | Reads a `multipart/form-data` body: finds a part by its field name, or reads the parts one after another as the body arrives in pieces |
 | `सत्रकोषः` | `src/satrakosha.t1` | The session store: a fixed number of sessions, each holding named numbers and texts |
-| `स्वीकृतिः` | `src/svikriti.t1` | Reads an `Accept` header: the weight it gives a media type (RFC 9110) |
+| `स्वीकृतिः` | `src/svikriti.t1` | Reads an `Accept` header (the weight it gives a media type) and a `Range` header (the octets it asks for), as RFC 9110 has them |
 | `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, uploads, cookies, sessions, JSON, responses, static files, `ETag` |
 | `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
 | `कोषसेतुः` | `src/kosha_bridge.t1` | Reads KoshaDB page files from a shared directory, checks CRC-32C and row visibility |
@@ -265,7 +266,7 @@ What `make test` checks:
 5. With KoshaDB present: rows are read through the bridge, and the breaker closes again once the database files appear.
 6. Path validation (`403`), `X-Trace-Id` echo, `/metrics` counters. Then the built-in server in both scripts: hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, exact replay.
 7. The framework: the example application over 13 requests in both scripts, exact replay, content negotiation by `Accept` (JSON, text, HTML, `406`), pipelining (also after a body refused as not JSON), HTTP/1.0 close, and the `413`, `501` and `431` refusals. Then path parameters, chunked request bodies (extension, trailer, pipelining, `400` and `413` refusals) and `Expect: 100-continue`.
-8. Static files over 18 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own limits: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`, also after a long written response has grown the buffer past `पत्रसीमा`; a written response of 168,923 octets is sent whole and one over `उत्तरसीमा` is `500`; a 300,041-octet JSON body is read whole under the example's `देहसीमा` of 1 MiB.
+8. Static files over 26 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). `Range` over 8 more requests: a first range, a suffix, an open end, `416` past the end, several ranges, `If-Range` and `HEAD` (the whole file), and a `206` that is never compressed. Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own limits: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`, also after a long written response has grown the buffer past `पत्रसीमा`; a written response of 168,923 octets is sent whole and one over `उत्तरसीमा` is `500`; a 300,041-octet JSON body is read whole under the example's `देहसीमा` of 1 MiB.
 9. Request bodies and cookies over 18 requests: form fields in both scripts, a repeated field, a body that is not a form; JSON members with escapes, `\u` keys, nesting, and mistyped bodies; a body that is not JSON refused `400`, also under `application/problem+json`, and not checked under another type; cookies read, set with attributes and removed; exact replay.
 10. Nested JSON, multipart forms and signed cookies over 20 requests: members inside objects and lists, fractions, exponents and numbers below zero; an upload in both scripts, a quoted boundary, a file with no name, a body cut short; a JSON body cut short refused `400`; signed cookies checked against Pravaha's own HMAC-SHA256, and six forgeries refused (altered value, another cookie's signature, upper-case digits, a short signature, no signature, no cookie); exact replay.
 11. Many connections, offline: `bahu` feeds the built-in server octets in pieces on five connections at once (a split request line, a split body, a split chunked body, pipelined requests), and each request is answered on its own connection. With eight places open a ninth connection gets `503`, and is admitted once one closes; a `501` and an HTTP/1.0 request end only their own connection. This tests the framework's bookkeeping, not concurrency over sockets.
@@ -299,9 +300,9 @@ Done:
 Next in this repository:
 
 - Connect the connection table to a socket device that serves many clients, once the runtime has one. The framework side is written and tested offline; what is missing is where the octets come from and where a response is written
-- `Range` requests and a file read in parts, once the runtime can read a file from an offset
+- A file longer than `पत्रसीमा` sent in parts, and `Range` on it, once the runtime can read a file from an offset. (`Range` on a file up to `पत्रसीमा` works now: the file is read whole and the part is cut from it.)
 
-Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository):
+Needed from the Sassembly runtime before this is a server runtime (none of it can be done from this repository; [docs/RUNTIME_NEEDS.md](docs/RUNTIME_NEEDS.md) says what each is for and its smallest useful form):
 
 - More than one client: a socket device with connection ids, natively (today it is one loopback client, emulator only, and threads cannot be combined with sockets)
 - Listening on a non-loopback address, and outbound TCP

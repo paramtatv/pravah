@@ -12,7 +12,7 @@ them without writing the same logic twice.
 | `src/vastupathana.t1` (JSON reader) | `json_src.py` | `gen_json.py` | `test_json.py`: lookups against Python's `json`; the whole-text check against its strict reader |
 | `src/bahukhanda.t1` (multipart) | `multipart_src.py` | `gen_multipart.py` | `test_multipart.py` (whole body; `filename*=` in UTF-8 and ISO-8859-1), `test_mpstream.py` (in pieces, random cuts, interleaved readers) |
 | `src/satrakosha.t1` (session store) | `session_src.py` | `gen_session.py` | `test_session.py`: generated operations against a dictionary model |
-| `src/svikriti.t1` (Accept) | `accept_src.py` | `gen_accept.py` | `test_accept.py`: weights against an independent reading of RFC 9110 written with Python strings |
+| `src/svikriti.t1` (Accept, Range) | `accept_src.py` | `gen_accept.py` | `test_accept.py`: Accept weights and Range answers against independent readings of RFC 9110 written with Python strings and regular expressions |
 | `src/lipi.t1` (transliteration) | `lipi.tmpl` | `gen_lipi.py` (fills in the table) | — (covered by the suite in `tests/`) |
 
 `t1gen.py` is the translator, `rt.py` the stand-ins that make the subset run as Python

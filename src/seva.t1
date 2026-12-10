@@ -3333,6 +3333,70 @@
     प्रत्यागमनम् १ ।
 इति
 
+॰ Answer the part of the response body that the request's Range header asks for (RFC 9110 §14):
+॰ one range of octets ("bytes=0-99", "bytes=100-", "bytes=-100") becomes 206 with
+॰ Content-Range; a range wholly past the end becomes 416. Several ranges, another unit, a
+॰ range that is not well formed, or an If-Range (the validators here are weak, and an
+॰ If-Range never matches a weak one) leave the whole body. Only a 200 to a GET is cut, and
+॰ every 200 says Accept-Ranges: bytes. Call it last, after उत्तरचिह्नम् (the ETag stays that
+॰ of the whole body), before प्रेषणम्. पत्रोत्तरम् calls it.
+॰   ० the whole body   १ 206, a part   २ 416
+सार्वजनिक वृत्तिः खण्डोत्तरम् ददाति न६४ आदि
+    चरः अ ॱॱ न६४ भवति ० ।
+    यदि स्थितिः असमम् २०० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    अ भवति उत्तरशीर्षारम्भः आरभ्य ५९२१५१७११११४८२४१७२९ ऽ ४९५६२२५१६३२१ ऽ ० समाप्तम् ।    ॰ "Accept-Ranges"
+    अ भवति उत्तरशीर्षशब्दः ४९५६२३३७११०६ ।    ॰ "bytes"
+    अ भवति उत्तरशीर्षान्तः ।
+    यदि विधिः असमम् १ आदि
+        प्रत्यागमनम् ० ।
+    इति
+    चरः आ ॱॱ न६४ भवति शीर्षान्वेषणम् आरभ्य ४३५५२६९८४०५० ऽ ० ऽ ० समाप्तम् ।    ॰ "range"
+    यदि आ समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    चरः अन्त्यः ॱॱ न६४ भवति शीर्षमानअन्तः ।
+    यदि शीर्षान्वेषणम् आरभ्य ७३०६९३०२८५२३८३८०१३७ ऽ ० ऽ ० समाप्तम् असमम् ० आदि    ॰ "if-range"
+        प्रत्यागमनम् ० ।
+    इति
+    चरः पूर्णम् ॱॱ न६४ भवति उत्तरदै ।
+    चरः र ॱॱ न६४ भवति स्वीकृतिःॱखण्डयाचना आरभ्य निवेदनम् ऽ आ ऽ अन्त्यः ऽ पूर्णम् समाप्तम् ।
+    यदि र समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    अ भवति उत्तरशीर्षारम्भः आरभ्य ३२७५३६४२११०२९३३९९७१ ऽ ४३५५२६९८४०१८ ऽ ० समाप्तम् ।    ॰ "Content-Range"
+    यदि र समम् १ आदि
+        अ भवति उत्तरशीर्षशब्दः ३३९८५६४५४८७९९९२०४८२ ।    ॰ "bytes */"
+        अ भवति उत्तरशीर्षाङ्कः पूर्णम् ।
+        अ भवति उत्तरशीर्षान्तः ।
+        स्थितिः भवति ४१६ ।
+        उत्तरदै भवति ० ।
+        प्रत्यागमनम् २ ।
+    इति
+    चरः प्रथमः ॱॱ न६४ भवति र दक्षिणसृ ३२ ।
+    चरः अन्तिमः ॱॱ न६४ भवति आरभ्य र युक् ४२९४९६७२९५ समाप्तम् वियोगः २ ।
+    अ भवति उत्तरशीर्षशब्दः ४९५६२३३७११०६ ।    ॰ "bytes"
+    अ भवति उत्तरशीर्षवर्णः ३२ ।
+    अ भवति उत्तरशीर्षाङ्कः प्रथमः ।
+    अ भवति उत्तरशीर्षवर्णः ४५ ।
+    अ भवति उत्तरशीर्षाङ्कः अन्तिमः ।
+    अ भवति उत्तरशीर्षवर्णः ४७ ।
+    अ भवति उत्तरशीर्षाङ्कः पूर्णम् ।
+    अ भवति उत्तरशीर्षान्तः ।
+    चरः दै ॱॱ न६४ भवति आरभ्य अन्तिमः वियोगः प्रथमः समाप्तम् योगः १ ।
+    चरः क ॱॱ न६४ भवति ० ।
+    यदि प्रथमः अधिकम् ० आदि
+        यावत् क न्यूनम् दै आदि
+            उत्तरदेहः अङ्कः क अन्तः भवति उत्तरदेहः अङ्कः आरभ्य प्रथमः योगः क समाप्तम् अन्तः ।
+            क भवति क योगः १ ।
+        इति
+    इति
+    उत्तरदै भवति दै ।
+    स्थितिः भवति २०६ ।
+    प्रत्यागमनम् १ ।
+इति
+
 ॰ Is नाम[आ .. अन्त्यः) a name पत्रोत्तरम् may open? A second check, at the point of opening and
 ॰ independent of the path parser: no control octet, no backslash, no empty segment, and no
 ॰ segment that starts with "." (so no "..").
@@ -3408,7 +3472,8 @@
 ॰ ending in "/": "public/") followed by path parameter क्र, which is usually ०,
 ॰ the rest of the path. An empty name, or a directory, gives its index.html.
 ॰ The Content-Type follows the file's extension, and the file gets an ETag
-॰ (see उत्तरचिह्नम्): a client that already holds it is answered 304.
+॰ (see उत्तरचिह्नम्): a client that already holds it is answered 304. A Range
+॰ request gets the part it asks for, 206, or 416 (see खण्डोत्तरम्).
 ॰   १ the file is the response (send it with प्रेषणम्)
 ॰   ० no such file: स्थितिः is 404, or 500 for a file over पत्रसीमा octets
 ॰ A segment that starts with "." is never served. Give a directory: with none,
@@ -3610,6 +3675,7 @@
     इति
     स्थितिः भवति २०० ।
     अ भवति उत्तरचिह्नम् ।
+    अ भवति खण्डोत्तरम् ।
     प्रत्यागमनम् १ ।
 इति
 
@@ -4294,6 +4360,10 @@
         यदि उत्तरदै न्यूनम् आरभ्य सङ्कोचसीमा योगः १ समाप्तम् आदि
             संमितम् भवति १ ।
         इति
+    इति
+    ॰ a 206 is never compressed: its Content-Range counts the octets as they are
+    यदि स्थितिः समम् २०६ आदि
+        संमितम् भवति ० ।
     इति
     यदि सङ्कोचइष्टः समम् १ आदि
         यदि संमितम् समम् १ आदि

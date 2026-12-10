@@ -8,6 +8,9 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: `Range` requests
+- **`खण्डोत्तरम्`** answers one range of octets with `206` and `Content-Range`, a range past the end with `416`, and the whole body for several ranges, another unit, a malformed range or an `If-Range`. `पत्रोत्तरम्` calls it, so every file up to `पत्रसीमा` can be fetched in parts (a download resumed, a video seeked). A `206` is never compressed. The range is read by `स्वीकृतिःॱखण्डयाचना`, checked against an independent reading of RFC 9110 on 100,000 headers.
+
 ### Added: content negotiation, ISO-8859-1 file names
 - **`स्वीकृतिः` (`src/svikriti.t1`, generated from `tools/gen/accept_src.py`):** the weight an `Accept` header gives a media type, by the most specific range that names it; checked against an independent reading of RFC 9110 on 360,000 weights.
 - **`प्रकारवरणम्`** picks, of the content types an application can send, the one the client prefers (`१२` for none: answer `406`); **`प्रकारस्वीकार्यता`** gives one type's weight. The example's `/नमस्ते` answers JSON, plain text or HTML, with `Vary: Accept`.

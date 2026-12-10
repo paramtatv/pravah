@@ -424,11 +424,19 @@ curl -s -D "$O.h1" -o "$O.r1" "$S/files/" \
     --next -s -D "$O.h15" -o "$O.r15" -H "If-None-Match: \"other\", ${ETAG_BIG#W/}" -H 'Accept-Encoding: gzip' "$S/files/big.txt" \
     --next -s -D "$O.h16" -o "$O.r16" -H 'If-None-Match: *' "$S/files/huge.bin" \
     --next -s -D "$O.h17" -o "$O.r17" -I -H "If-None-Match: $ETAG_BIG" "$S/files/big.txt" \
-    --next -s -D "$O.h18" -o "$O.r18" -H 'Connection: close' "$S/files"
+    --next -s -D "$O.h18" -o "$O.r18" -H 'Range: bytes=0-99' "$S/files/big.txt" \
+    --next -s -D "$O.h19" -o "$O.r19" -H 'Range: bytes=-50' "$S/files/huge.bin" \
+    --next -s -D "$O.h20" -o "$O.r20" -H 'Range: bytes=100000-' "$S/files/huge.bin" \
+    --next -s -D "$O.h21" -o "$O.r21" -H 'Range: bytes=999999999-' "$S/files/big.txt" \
+    --next -s -D "$O.h22" -o "$O.r22" -H 'Range: bytes=0-1, 5-6' "$S/files/big.txt" \
+    --next -s -D "$O.h23" -o "$O.r23" -H 'Range: bytes=10-19' -H 'Accept-Encoding: gzip' "$S/files/big.txt" \
+    --next -s -D "$O.h24" -o "$O.r24" -H 'Range: bytes=0-9' -H "If-Range: $ETAG_BIG" "$S/files/big.txt" \
+    --next -s -D "$O.h25" -o "$O.r25" -I -H 'Range: bytes=0-9' "$S/files/big.txt" \
+    --next -s -D "$O.h26" -o "$O.r26" -H 'Connection: close' "$S/files"
 wait "$PID6"
-ST_CODES=$(for i in $(seq 1 18); do head -n 1 "$O.h$i"; done)
-expect_codes "$ST_CODES" "200 200 200 200 200 200 404 404 403 200 200 200 304 200 304 304 304 200" "static files"
-cmp -s "$O.r1" "$PUB/index.html"; cmp -s "$O.r18" "$PUB/index.html"; cmp -s "$O.r2" "$PUB/sub/index.html"
+ST_CODES=$(for i in $(seq 1 26); do head -n 1 "$O.h$i"; done)
+expect_codes "$ST_CODES" "200 200 200 200 200 200 404 404 403 200 200 200 304 200 304 304 304 206 206 206 416 200 206 200 200 200" "static files"
+cmp -s "$O.r1" "$PUB/index.html"; cmp -s "$O.r26" "$PUB/index.html"; cmp -s "$O.r2" "$PUB/sub/index.html"
 cmp -s "$O.r3" "$PUB/big.txt"; cmp -s "$O.r5" "$PUB/rand.bin"
 cmp -s "$O.r6" "$PUB/huge.txt"; cmp -s "$O.r11" "$PUB/huge.bin"; [ ! -s "$O.r12" ]
 grep -a -q 'Content-Type: text/html; charset=utf-8' "$O.h1"
@@ -451,11 +459,29 @@ for i in 13 15 16 17; do
     if grep -a -q -i 'Content-Length\|Content-Encoding' "$O.h$i"; then echo "FAIL: a 304 with a length or an encoding" >&2; exit 1; fi
 done
 cmp -s "$O.r14" "$PUB/big.txt"
+# Range: one range gives 206 and exactly those octets, never compressed; past the end is 416;
+# several ranges, an If-Range (the tags are weak) and HEAD give the whole file
+BIG_LEN=$(wc -c < "$PUB/big.txt" | tr -d ' ')
+head -c 100 "$PUB/big.txt" | cmp -s - "$O.r18"
+tail -c 50 "$PUB/huge.bin" | cmp -s - "$O.r19"
+tail -c +100001 "$PUB/huge.bin" | cmp -s - "$O.r20"
+head -c 20 "$PUB/big.txt" | tail -c 10 | cmp -s - "$O.r23"
+cmp -s "$O.r22" "$PUB/big.txt"; cmp -s "$O.r24" "$PUB/big.txt"
+H=$(tr -d '\r' < "$O.h18"); grep -q -x "Content-Range: bytes 0-99/$BIG_LEN" <<< "$H"; grep -q -x 'Content-Length: 100' <<< "$H"
+H=$(tr -d '\r' < "$O.h19"); grep -q -x 'Content-Range: bytes 149950-149999/150000' <<< "$H"
+H=$(tr -d '\r' < "$O.h20"); grep -q -x 'Content-Range: bytes 100000-149999/150000' <<< "$H"
+H=$(tr -d '\r' < "$O.h21"); grep -q -x "Content-Range: bytes \*/$BIG_LEN" <<< "$H"
+H=$(tr -d '\r' < "$O.h23"); grep -q -x "Content-Range: bytes 10-19/$BIG_LEN" <<< "$H"
+H=$(tr -d '\r' < "$O.h25"); grep -q -x "Content-Length: $BIG_LEN" <<< "$H"
+for i in 3 11 22 24 25; do H=$(tr -d '\r' < "$O.h$i"); grep -q -x 'Accept-Ranges: bytes' <<< "$H"; done
+for i in 18 19 20 23; do tr -d '\r' < "$O.h$i" | grep -q -F "ETag:" || { echo "FAIL: a 206 without the file's ETag" >&2; exit 1; }; done
+if grep -a -q -i 'Content-Encoding\|Content-Range' "$O.h22" "$O.h24" "$O.h25"; then echo "FAIL: a range applied where it must not be" >&2; exit 1; fi
+if grep -a -q -i 'Content-Encoding' "$O.h23"; then echo "FAIL: a 206 compressed" >&2; exit 1; fi
 ST_REPLAY=$(replay "$TEST_DIR" "$TEST_DIR/st.log" build/pravaha_tcp.elf 2>&1)
 same_run "$TEST_DIR/st.err" "$ST_REPLAY"
 GZ_BIG="$(wc -c < "$PUB/big.txt" | tr -d ' ') -> $(wc -c < "$O.r4" | tr -d ' ')"
 GZ_HUGE="$(wc -c < "$PUB/huge.txt" | tr -d ' ') -> $(wc -c < "$O.r10" | tr -d ' '), gzip -6 gives $(gzip -6 -c < "$PUB/huge.txt" | wc -c | tr -d ' ')"
-echo "✓ Static files verified (18 reqs): index files, both scripts, content types, 404 / 403 / dotfile refusals, files of 342 KB and 150 KB, an empty file; gzip checked with gunzip ($GZ_BIG; $GZ_HUGE); ETag and If-None-Match (304, list, *, HEAD); exact replay"
+echo "✓ Static files verified (26 reqs): index files, both scripts, content types, 404 / 403 / dotfile refusals, files of 342 KB and 150 KB, an empty file; gzip checked with gunzip ($GZ_BIG; $GZ_HUGE); ETag and If-None-Match (304, list, *, HEAD); Range (206, suffix, open end, 416, several ranges, If-Range, HEAD, not compressed); exact replay"
 
 # 8b. Nothing outside public/ can be fetched. The signing key is public/'s sibling in the same file root.
 live "$TEST_DIR" "$TEST_DIR/tr.log" 18318 build/pravaha_tcp.elf > "$TEST_DIR/tr.out" 2> "$TEST_DIR/tr.err" &
