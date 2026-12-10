@@ -321,6 +321,10 @@ raw_session() {  # raw_session <port> <tag> <request octets>: prints everything 
 PIPE_RESP=$(raw_session 18306 pipe $'GET /namaste HTTP/1.1\r\nHost: x\r\n\r\nPOST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n41GET /suuchii HTTP/1.0\r\n\r\n')
 expect_codes "$PIPE_RESP" "200 201 200" "three pipelined requests (the last one HTTP/1.0)"
 echo "$PIPE_RESP" | grep -a -q '{"kula_yogah":41}'
+# a JSON body that is not JSON is refused by the framework, and the request after it is still answered
+JPIPE_RESP=$(raw_session 18329 jpipe $'POST /vastu HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 8\r\n\r\n{"a":1,}GET /suuchii HTTP/1.0\r\n\r\n')
+expect_codes "$JPIPE_RESP" "400 200" "a body that is not JSON, then a pipelined request"
+echo "$JPIPE_RESP" | grep -a -q '{"doshah":400}'
 BIG_RESP=$(raw_session 18307 big $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 70000\r\n\r\n')
 expect_codes "$BIG_RESP" "413" "request body over the limit"
 CHUNK_RESP=$(raw_session 18308 chunk $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: gzip\r\n\r\n')
@@ -328,7 +332,7 @@ expect_codes "$CHUNK_RESP" "501" "a transfer coding other than chunked"
 LONG_HDR=$(printf 'a%.0s' $(seq 1 9000))
 HDR_RESP=$(raw_session 18309 hdr "GET /namaste HTTP/1.1"$'\r\n'"X-Long: ${LONG_HDR}"$'\r\n\r\n')
 expect_codes "$HDR_RESP" "431" "header block over the limit"
-echo "✓ Framework framing verified: pipelining, HTTP/1.0 close, 413 body limit, 501 unknown transfer coding, 431 header limit"
+echo "✓ Framework framing verified: pipelining (also after a body refused as not JSON), HTTP/1.0 close, 413 body limit, 501 unknown transfer coding, 431 header limit"
 
 # 7c. Path parameters (in either script, with values in either script), chunked request bodies, Expect: 100-continue
 P='http://127.0.0.1:18312'
@@ -495,6 +499,8 @@ FORM_RESP=$(curl -si -d 'naama=राम+शर्मा&aayuh=42' "$F/prapatram
     --next -si -H "$J" -d '{"नाम":"x","आयुः":9,"सूची":null}' "$F/वस्तु" \
     --next -si -H "$J" -d '{"अन्यत्":{"नाम":"भीतर","आयुः":1},"नाम":"बाहर","आयुः":2}' "$F/वस्तु" \
     --next -si -H "$J" -d '{"नाम":' "$F/वस्तु" \
+    --next -si -H 'Content-Type: Application/Problem+JSON; charset=utf-8' -d '{"नाम":"x",}' "$F/वस्तु" \
+    --next -si -H 'Content-Type: application/jsonl' -d '{"नाम":' "$F/वस्तु" \
     --next -si -H "$J" -d '{"आयुः":-3,"नाम":17}' "$F/वस्तु" \
     --next -si -H "$J" -d '["नाम","आयुः"]' "$F/वस्तु" \
     --next -si "$F/आगमनम्" \
@@ -503,7 +509,7 @@ FORM_RESP=$(curl -si -d 'naama=राम+शर्मा&aayuh=42' "$F/prapatram
     --next -si -H 'Cookie: xaagamanaani=5; aagamanaani' "$F/aagamanam" \
     --next -si -H 'Connection: close' "$F/विस्मरणम्" | tr -d '\r')
 wait "$APP_PID"
-expect_codes "$FORM_RESP" "200 200 200 200 200 200 200 200 200 200 200 200 200 200 200 200" "forms, JSON bodies and cookies"
+expect_codes "$FORM_RESP" "200 200 200 200 200 200 200 200 400 400 200 200 200 200 200 200 200 200" "forms, JSON bodies and cookies"
 has() { printf '%s\n' "$FORM_RESP" | grep -a -q -F -- "$1" || { echo "missing in the form/JSON/cookie responses: $1"; exit 1; }; }
 has '{"naama":"राम शर्मा","aayuh":42}'
 has '{"नाम":"सीता & गीता = 100%","आयुः":7}'
@@ -513,7 +519,8 @@ has '{"नाम":"गीता \"x\" क😀","आयुः":30,"प्रक�
 has '{"naama":"a\u0009b\\c","aayuh":5,"prakaarah":3}' # an object; its inner "naama" is not the answer
 has '{"नाम":"x","आयुः":9,"प्रकारः":7}'                  # keys written as \u escapes; null
 has '{"नाम":"बाहर","आयुः":2,"प्रकारः":0}'               # members of an inner object are not top-level
-[ "$(printf '%s\n' "$FORM_RESP" | grep -a -c -F '{"नाम":"","आयुः":0,"प्रकारः":0}')" = "2" ]   # cut short; not an object
+[ "$(printf '%s\n' "$FORM_RESP" | grep -a -c -F '{"दोषः":400}')" = "2" ]   # not JSON: refused before the route (also a +json type)
+[ "$(printf '%s\n' "$FORM_RESP" | grep -a -c -F '{"नाम":"","आयुः":0,"प्रकारः":0}')" = "2" ]   # not an object; not a JSON type, so not checked
 has '{"नाम":"","आयुः":-3,"प्रकारः":0}'                    # a number where text was asked for; a number below zero
 has 'Set-Cookie: aagamanaani=1; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax'
 has '{"आगमनानि":1,"नाम":""}'
@@ -524,7 +531,7 @@ has '{"aagamanaani":1,"naama":""}'                    # a longer cookie name and
 has 'Set-Cookie: aagamanaani=; Path=/; Max-Age=0; SameSite=Lax'
 FORM_REPLAY=$(replay "" "$TEST_DIR/form.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/form.err" "$FORM_REPLAY"
-echo "✓ Request bodies and cookies verified (16 reqs): form fields in both scripts, JSON members (escapes, \\u keys, nesting, malformed input), cookies read, set and removed, exact replay"
+echo "✓ Request bodies and cookies verified (18 reqs): form fields in both scripts, JSON members (escapes, \\u keys, nesting), a body that is not JSON refused 400 (also for a +json type, not for another type), cookies read, set and removed, exact replay"
 
 # 10. Nested JSON and numbers, multipart forms and uploads, signed cookies (examples/namaste.t1)
 N='http://127.0.0.1:18321'
@@ -561,13 +568,13 @@ NEST_RESP=$(curl -si -H "$J" -d '{"ग्राहकः":{"नाम":"रा�
     --next -si -H "Cookie: satram=$NAME_PCT" "$N/satram" \
     --next -si -H 'Connection: close' "$N/satram" | tr -d '\r')
 wait "$APP_PID"
-expect_codes "$NEST_RESP" "200 200 200 200 200 200 200 400 400 400 400 200 200 200 401 401 401 401 401 401" "nested JSON, multipart forms and signed cookies"
+expect_codes "$NEST_RESP" "200 200 200 200 400 200 200 400 400 400 400 200 200 200 401 401 401 401 401 401" "nested JSON, multipart forms and signed cookies"
 has() { printf '%s\n' "$NEST_RESP" | grep -a -q -F -- "$1" || { echo "missing in the nested JSON / multipart / signed cookie responses: $1"; exit 1; }; }
 has '{"ग्राहकः":"राम","वस्तूनि":3,"अपचयः":-1.25,"योगः":36.75}'     # 25.00 + 3.00 + 10.00 - 1.25
 has '{"graahakah":"Sita","vastuuni":1,"apachayah":-10.00,"yogah":-1.00}'   # below a hundredth is dropped; below zero
 has '{"ग्राहकः":"","वस्तूनि":5,"अपचयः":0.00,"योगः":201.50}'        # text is not a price; 1.99 x 100; 2.5 is not a count
-has '{"ग्राहकः":"","वस्तूनि":0,"अपचयः":0.00,"योगः":0.00}'          # wrong kinds, and a body cut short (twice)
-[ "$(printf '%s\n' "$NEST_RESP" | grep -a -c -F '{"ग्राहकः":"","वस्तूनि":0,"अपचयः":0.00,"योगः":0.00}')" = "2" ]
+has '{"ग्राहकः":"","वस्तूनि":0,"अपचयः":0.00,"योगः":0.00}'          # wrong kinds
+has '{"दोषः":400}'                                                  # a body cut short is not JSON
 has '{"शीर्षकम्":"मम चित्रम् 100% & more","पत्रनाम":"चित्रम्.png","प्रकारः":"image/png","दैर्घ्यम्":31,"योगः":2269}'
 has '{"shiirshakam":"plain","patranaama":"up.bin","prakaarah":"application/octet-stream","dairghyam":31,"yogah":2269}'
 has '{"शीर्षकम्":"no file"}'
@@ -806,7 +813,14 @@ M5_WANT='#2 HTTP/1.1 200 OK {"parts":2,"length":14}
 #3 HTTP/1.1 200 OK {"parts":2,"length":10}
 #4 HTTP/1.1 204 No Content Allow: POST, OPTIONS HTTP/1.1 405 Method Not Allowed Allow: POST, OPTIONS {"error":405} बहुसम्पर्कः | सेविताः 5 | अस्वीकृताः 0'
 [ "$M5" = "$M5_WANT" ] || { echo "multipart forms interleaved: got"; echo "$M5"; exit 1; }
-echo "✓ Notices and interleaved forms verified offline: four connections announced as they open and as they close (by the client, by HTTP/1.0, and at the end of input), their own request counts adding up; two multipart forms read piece by piece on two connections at once, cut inside a header line and inside a boundary"
+# a body that is not JSON refused on one connection, the request pipelined after it still answered
+JH="POST /api/hash HTTP/1.1${CR}Content-Type: application/json${CR}Content-Length:"
+M6=$(many "1:$JH 3${CR}${CR}{x}$H" "2:$H" "1:$JH 2${CR}${CR}{}")
+M6_WANT='#1 HTTP/1.1 400 Bad Request {"error":400}'"$OK"'
+#2 '"$OK"'
+#1 HTTP/1.1 200 OK {"sha256":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"} बहुसम्पर्कः | सेविताः 3 | अस्वीकृताः 0'
+[ "$M6" = "$M6_WANT" ] || { echo "JSON refused on many connections: got"; echo "$M6"; exit 1; }
+echo "✓ Notices and interleaved forms verified offline: four connections announced as they open and as they close (by the client, by HTTP/1.0, and at the end of input), their own request counts adding up; a body that is not JSON refused with the request after it still answered; two multipart forms read piece by piece on two connections at once, cut inside a header line and inside a boundary"
 
 # 16. Redirects, pages of other origins (CORS) and their preflight, "OPTIONS *", no sessions without a start number
 XR="$TEST_DIR/xroot"; mkdir -p "$XR"

@@ -230,6 +230,13 @@
 ॰ १ when the request is "OPTIONS *"
 सार्वजनिक चरः सर्वलक्ष्यम् ॱॱ न६४ भवति ० ।
 
+॰ --- a JSON body that is not JSON. वस्तुदेहपरीक्षा १ (the default): a request whose Content-Type
+॰     is application/json (or another type ending in +json) and whose body is not exactly one
+॰     JSON value is answered 400 by the framework; the application never sees it. ० hands it
+॰     on as before; देहवस्तुपरीक्षा then says whether a body is JSON. A route whose body is
+॰     taken in pieces is not checked. ---
+सार्वजनिक चरः वस्तुदेहपरीक्षा ॱॱ न६४ भवति १ ।
+
 ॰ --- pages of other origins (CORS). A browser lets a page read this server's responses
 ॰     only when the server names the page's origin (scheme://host[:port]).
 ॰     परमूलविधा: ० say nothing (the default)  १ any origin  २ only the origins listed with
@@ -1320,6 +1327,60 @@
 ॰     देहसूचीप्रवेशः क्र      into element क्र of the list you are in
 ॰     देहवस्तुनिर्गमः          back out one step;  देहवस्तुमूलम्  back to the whole body
 ॰ Every new request starts at the whole body.
+
+॰ १ when the request's Content-Type is application/json, or a type whose name ends in +json
+॰ (application/problem+json ...), in any letter case, with or without parameters
+सार्वजनिक वृत्तिः देहवस्तुप्रकारः ददाति न६४ आदि
+    चरः स्था ॱॱ न६४ भवति शीर्षान्वेषणम् आरभ्य ३२७५३६४२११०२९३४०००३ ऽ १७०१८६९९४० ऽ ० समाप्तम् ।
+    यदि स्था समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    चरः सी ॱॱ न६४ भवति शीर्षमानअन्तः ।
+    चरः प ॱॱ न६४ भवति शब्दारम्भः आरभ्य स्था ऽ सी ऽ ८३८६०९३२८५५८२५९८२४१ समाप्तम् ।    ॰ "applicat"
+    यदि प अधिकम् ० आदि
+        प भवति शब्दारम्भः आरभ्य प ऽ सी ऽ ७९५७६६६३३ समाप्तम् ।    ॰ "ion/"
+    इति
+    यदि प समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    ॰ the subtype: up to ";", a space or the end of the value
+    चरः अन्त्यः ॱॱ न६४ भवति प ।
+    चरः चल ॱॱ न६४ भवति १ ।
+    यावत् चल समम् १ आदि
+        चल भवति ० ।
+        यदि अन्त्यः न्यूनम् सी आदि
+            चरः व ॱॱ न६४ भवति आरभ्य निवेदनम् अङ्कः अन्त्यः अन्तः समाप्तम् युक् २५५ ।
+            यदि व अधिकम् ३२ आदि
+                यदि व असमम् ५९ आदि
+                    अन्त्यः भवति अन्त्यः योगः १ ।
+                    चल भवति १ ।
+                इति
+            इति
+        इति
+    इति
+    चरः दै ॱॱ न६४ भवति अन्त्यः वियोगः प ।
+    यदि दै समम् ४ आदि
+        यदि शब्दारम्भः आरभ्य प ऽ अन्त्यः ऽ १८५२७९७८०२ समाप्तम् अधिकम् ० आदि    ॰ "json"
+            प्रत्यागमनम् १ ।
+        इति
+    इति
+    यदि दै अधिकम् ४ आदि
+        यदि शब्दारम्भः आरभ्य आरभ्य अन्त्यः वियोगः ५ समाप्तम् ऽ अन्त्यः ऽ ४७४३१६२३७३५५ समाप्तम् अधिकम् ० आदि    ॰ "+json"
+            प्रत्यागमनम् १ ।
+        इति
+    इति
+    प्रत्यागमनम् ० ।
+इति
+
+॰ १ when the request body is exactly one JSON value (white space around it allowed), with
+॰ text in well-formed UTF-8 and objects and lists nested at most ६४ deep; ० when it is not,
+॰ or there is no body
+सार्वजनिक वृत्तिः देहवस्तुपरीक्षा ददाति न६४ आदि
+    यदि देहदैर्घ्यम् समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    प्रत्यागमनम् वस्तुपठनम्ॱपरीक्षा आरभ्य निवेदनम् ऽ देहारम्भः ऽ आरभ्य देहारम्भः योगः देहदैर्घ्यम् समाप्तम् समाप्तम् ।
+इति
 
 वृत्तिः क्षेत्रआ ददाति न६४ आदि
     यदि क्षेत्रान्तः अधिकम् ० आदि
@@ -5033,6 +5094,32 @@
     प्रत्यागमनम् दै ।
 इति
 
+॰ A request has just been started: when it carries a JSON body that is not JSON (see
+॰ वस्तुदेहपरीक्षा), answer it 400 here and return १; otherwise ०, and it goes to the application.
+वृत्तिः वस्तुद्वारम् ददाति न६४ आदि
+    यदि वस्तुदेहपरीक्षा समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    यदि देहस्रुतः समम् १ आदि
+        प्रत्यागमनम् ० ।
+    इति
+    यदि प्राप्तमार्गः समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    यदि देहदैर्घ्यम् समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    यदि देहवस्तुप्रकारः समम् ० आदि
+        प्रत्यागमनम् ० ।
+    इति
+    यदि देहवस्तुपरीक्षा समम् १ आदि
+        प्रत्यागमनम् ० ।
+    इति
+    स्थितिः भवति ४०० ।
+    चरः अ ॱॱ न६४ भवति प्रेषणम् ।
+    प्रत्यागमनम् १ ।
+इति
+
 ॰ प्रतीक्षा when there are many connections: answer what is complete on the loaded
 ॰ connection, else take the next octets that arrived and load the connection they are for
 वृत्तिः बहुप्रतीक्षा ददाति न६४ आदि
@@ -5070,9 +5157,16 @@
                     इति
                 इति
                 चरः फ ॱॱ न६४ भवति निवेदनपरीक्षा ।
-                यदि फ समम् १ आदि
+                यावत् फ समम् १ आदि
                     अ भवति निवेदनारम्भः ।
-                    प्रत्यागमनम् १ ।
+                    यदि वस्तुद्वारम् समम् ० आदि
+                        प्रत्यागमनम् १ ।
+                    इति
+                    ॰ refused here: the next request may already be in the buffer
+                    फ भवति ० ।
+                    यदि सत्रान्तः समम् ० आदि
+                        फ भवति निवेदनपरीक्षा ।
+                    इति
                 इति
                 यदि फ अधिकम् १ आदि
                     चरः घोषितः ॱॱ न६४ भवति स्रुतघोषितः ।
@@ -5247,11 +5341,20 @@
             इति
         इति
         चरः फ ॱॱ न६४ भवति निवेदनपरीक्षा ।
+        चरः अस्वीकृतम् ॱॱ न६४ भवति ० ।
         यदि फ समम् १ आदि
             अ भवति निवेदनारम्भः ।
-            प्रत्यागमनम् १ ।
+            यदि वस्तुद्वारम् समम् ० आदि
+                प्रत्यागमनम् १ ।
+            इति
+            ॰ refused here: go round again, the next request may already be in the buffer
+            अस्वीकृतम् भवति १ ।
+            फ भवति ० ।
         इति
         चरः पठनीयम् ॱॱ न६४ भवति १ ।
+        यदि अस्वीकृतम् समम् १ आदि
+            पठनीयम् भवति ० ।
+        इति
         यदि फ अधिकम् १ आदि
             चरः घोषितः ॱॱ न६४ भवति स्रुतघोषितः ।
             अ भवति दोषप्रेषणम् फ ।

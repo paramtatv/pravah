@@ -121,4 +121,59 @@ assert J.item(b"[1,2]", 0, 5, 5) == 0 and J.item(b"[ ]", 0, 3, 0) == 0
 for it in range(20000):
     doc = bytes(random.choice(b'{}[]":,\\ua1 \n') for _ in range(random.randint(0, 30)))
     J.count(doc, 0, len(doc)); J.item(doc, 0, len(doc), random.randint(0, 3)); J.scaled(doc, 0, len(doc), 2, 0)
+# the whole-text check, against Python's strict reader (no NaN or Infinity, no control octets
+# in text, UTF-8 well formed); nesting kept within ६४ levels
+def strict(doc):
+    def nan(x): raise ValueError(x)
+    try:
+        json.loads(doc.decode("utf8"), parse_constant=nan)
+        return 1
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return 0
+def depth(doc):
+    d = m = 0; i = 0; ins = False
+    while i < len(doc):
+        c = doc[i]
+        if ins:
+            if c == 92: i += 1
+            elif c == 34: ins = False
+        elif c == 34: ins = True
+        elif c in b"{[": d += 1; m = max(m, d)
+        elif c in b"}]": d -= 1
+        i += 1
+    return m
+checked = 0
+def same(doc):
+    global checked
+    if depth(doc) > 64: return
+    got = J.check(doc, 0, len(doc))
+    assert got == strict(doc), (doc, got)
+    checked += 1
+fixed_docs = [b"", b" ", b"1", b" 1 ", b"-", b"-0", b"01", b"1.", b".1", b"1e", b"1e+", b"1E-2", b"true", b"tru", b"truex", b"nulll",
+              b"false", b'"', b'""', br'"\"', br'"\u12"', br'"\u12g4"', br'"\x"', br'"a\/b"', br'"\ud83d"', br'"\t\n\b\f\r"',
+              b'"' + bytes([92]) + b'u00e9"', b'"\x01"', b'"\x7f"', b'"\xc3\xa9"', b'"\xc3"', b'"\xc0\xaf"', b'"\xed\xa0\x80"', b'"\xf4\x90\x80\x80"',
+              b'"\xf0\x9f\x98\x80"', b'"\xe0\x80\x80"', b'"\xff"', b"[]", b"[ ]", b"[1,]", b"[,1]", b"[1 2]", b"[[[]]]", b"[[]", b"[]]",
+              b"{}", b'{"a"}', b'{"a":}', b'{"a":1,}', b'{"a":1 "b":2}', b'{"a":1,"b":[true,false,null,{"c":"d"}]}', b"{1:2}",
+              b'{"a":1}}', b'{"a":1}{', b"[1]x", b"\xef\xbb\xbf{}", b"NaN", b"Infinity", b"-Infinity", b"[NaN]", b"1 2", b"[] []",
+              b"[" * 64 + b"]" * 64, b"[" * 65 + b"]" * 65, b'{"a":' * 64 + b"1" + b"}" * 64]
+for d_ in fixed_docs:
+    if depth(d_) <= 64:
+        same(d_)
+assert J.check(b"[" * 65 + b"]" * 65, 0, 130) == 0
+for it in range(3000):
+    obj = rnd_val()
+    doc = json.dumps(obj, ensure_ascii=random.random() < .5, separators=random.choice(((",", ":"), (" , ", " : ")))).encode()
+    same(doc)
+    for _ in range(10):
+        d2 = bytearray(doc)
+        for _ in range(random.randint(1, 3)):
+            r = random.random()
+            i = random.randint(0, len(d2))
+            if r < .4 and d2: del d2[min(i, len(d2) - 1)]
+            elif r < .8: d2.insert(i, random.choice(b'{}[]":,\\ua1-e.0 \n\x01\xc3\xa9\xffxtfn'))
+            else: d2 = d2[:i]
+        same(bytes(d2))
+for it in range(40000):
+    same(bytes(random.choice(b'{}[]":,\\u0a1e-. \ntrufalsn') for _ in range(random.randint(0, 14))))
+print("json check ok:", checked, "texts")
 print("json reader ok:", n, "lookups")

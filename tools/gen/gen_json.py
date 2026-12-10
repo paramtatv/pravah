@@ -1,7 +1,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from t1gen import translate
-PUBLIC = {"find", "text", "number", "scaled", "item", "count"}
+PUBLIC = {"find", "text", "number", "scaled", "item", "count", "check"}
 NAMES = dict(vstart="मानारम्भः", vend="मानान्तः", vtype="मानप्रकारः", keybuf="कुञ्जीपात्रम्", keycap="कुञ्जीक्षमता",
  ws="रिक्तलङ्घनम्", skip_string="पाठलङ्घनम्", skip_value="मानलङ्घनम्", find="अन्वेषणम्", hexval="षोडशमानम्", hex4="चतुःषोडशम्",
  text="पाठः", number="अङ्कः०", tmp_="अ", src="मूलम्", pos="स्था", e="अन्त्यः", p="प", run="चल", c="व", sp="रिक्तम्",
@@ -12,6 +12,9 @@ NAMES["number"] = "सङ्ख्या"
 NAMES.update(neg="ऋणम्", numok="सङ्ख्यास्थितिः", kind="प्रकारनिर्णयः", walk="क्रमणम्", item="अङ्गम्", count="गणना",
  magnitude="परिमाणम्", scaled="दशमसङ्ख्या", index="क्र", obj="वस्तुरूपम्", close="समापकः", digits="दशमाः", up="ऊर्ध्वम्",
  down="अधः", lost="लुप्तम्", ni="पूर्णाङ्काः", nf="भिन्नाङ्काः", mark="घातचिह्नम्", eneg="घातऋणम्", ex="घातः", ne="घाताङ्काः")
+NAMES.update(utf8_next="अष्टकक्रमः", check_string="पाठपरीक्षा", is_hex="षोडशवर्णः", digits_end="दशाङ्कान्तः",
+ check_number="सङ्ख्यापरीक्षा", check_word="शब्दपरीक्षा", member_head="सदस्यशिरः", check="परीक्षा", objs="वस्तुचिह्नानि",
+ bit="आरम्भरूपम्", after="अनन्तरम्", top="शिखरम्", lit="नियतम्", w="शब्दः")
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "json_src.py"), encoding="utf8").read().replace("from rt import B, W\n", "")
 head = """मण्डलम् वस्तुपठनम् ॥
 
@@ -29,7 +32,7 @@ head = """मण्डलम् वस्तुपठनम् ॥
 ॰ calling अन्वेषणम्, अङ्गम् or गणना on मूलम्[मानारम्भः .. मानान्तः). There are no fractions
 ॰ in this language, so a number with one is read scaled: दशमसङ्ख्या with दशमाः २
 ॰ reads १२.५ as १२५०. The reader finds values; it does not validate the text
-॰ around them.
+॰ around them. परीक्षा checks a whole text: १ when it is exactly one JSON value.
 ॰ ============================================================================
 
 """

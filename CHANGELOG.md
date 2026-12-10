@@ -8,6 +8,13 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: a JSON body that is not JSON is refused
+- **`वस्तुपठनम्ॱपरीक्षा`** (generated from `tools/gen/json_src.py`, checked by `make gen-check` against Python's strict reader on 73,064 texts): `१` when a text is exactly one JSON value: RFC 8259 grammar, text in well-formed UTF-8 (no overlong forms or surrogates), objects and lists nested up to 64 levels.
+- **`वस्तुदेहपरीक्षा`** (default `१`): a request whose Content-Type is `application/json` or ends in `+json`, with a body that is not JSON, is answered `400` by the framework and never reaches the application; a request pipelined after it is still read. `देहवस्तुपरीक्षा` and `देहवस्तुप्रकारः` let an application check for itself with the switch at `०`.
+
+### Changed
+- **A malformed JSON body now gets `400` by default.** Applications used to receive it and find members missing. Set `वस्तुदेहपरीक्षा` to `०` for the old behaviour.
+
 ### Added: CORS headers a page may read, CORS per route
 - **`Access-Control-Expose-Headers`:** `परमूलप्रकाशशब्दः` / `परमूलप्रकाशान्तः` name the response headers pages of other origins may read; the list goes on every response such a page may read, not on preflights.
 - **`विकल्पमार्गः`** registers an `OPTIONS` route. It answers in place of the framework's `204`, preflights included, and still sees every method of its path in `अनुमतम्` (the router keeps the `OPTIONS` match and its path parameters while it looks at the other routes). In it, `परमूलविधयः` sets the methods named, `अनुमतशीर्षम्` (now public) writes `Allow`, and `परमूलशीर्षानुमतिशब्दः` / `परमूलशीर्षानुमत्यन्तः` name the request headers allowed instead of echoing those asked for.

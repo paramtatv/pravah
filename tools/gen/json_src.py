@@ -535,3 +535,305 @@ def scaled(src: B, start, e, digits, absent):
     if neg == 1:
         return 0 - v
     return v
+
+
+# ---- checking a whole JSON text (RFC 8259) --------------------------------------------
+
+# The place after the UTF-8 sequence whose first octet, ० or more, is at प (well formed: no
+# overlong form, no surrogate, nothing beyond U+10FFFF), or ० when it is not one.
+def utf8_next(src: B, p, e):
+    c = src[p]
+    if c < 128:
+        return p + 1
+    n = 0
+    lo = 128
+    a = 191
+    if c > 193:
+        if c < 224:
+            n = 1
+    if c > 223:
+        if c < 240:
+            n = 2
+            if c == 224:
+                lo = 160
+            if c == 237:
+                a = 159
+    if c > 239:
+        if c < 245:
+            n = 3
+            if c == 240:
+                lo = 144
+            if c == 244:
+                a = 143
+    if n == 0:
+        return 0
+    if p + n < e:
+        q = p + 1
+    else:
+        return 0
+    c = src[q]
+    if c < lo:
+        return 0
+    if c > a:
+        return 0
+    j = 1
+    while j < n:
+        c = src[p + j + 1]
+        if c < 128:
+            return 0
+        if c > 191:
+            return 0
+        j += 1
+    return p + n + 1
+
+
+# स्था is at a text's opening quote. The place after its closing quote when the text is
+# well formed (escapes, no control octets, UTF-8), else ०.
+def check_string(src: B, pos, e):
+    p = pos + 1
+    while p < e:
+        c = src[p]
+        if c == 34:
+            return p + 1
+        if c < 32:
+            return 0
+        if c == 92:
+            p += 1
+            if p < e:
+                c = src[p]
+            else:
+                return 0
+            ok = 0
+            if c == 34:
+                ok = 1
+            if c == 92:
+                ok = 1
+            if c == 47:
+                ok = 1
+            if c == 98:
+                ok = 1
+            if c == 102:
+                ok = 1
+            if c == 110:
+                ok = 1
+            if c == 114:
+                ok = 1
+            if c == 116:
+                ok = 1
+            if c == 117:
+                if p + 4 < e:
+                    j = 1
+                    while j < 5:
+                        if is_hex(src[p + j]) == 0:
+                            return 0
+                        j += 1
+                    p += 4
+                    ok = 1
+            if ok == 0:
+                return 0
+            p += 1
+        else:
+            p = utf8_next(src, p, e)
+            if p == 0:
+                return 0
+    return 0
+
+
+def is_hex(c):
+    if c > 47:
+        if c < 58:
+            return 1
+    if c > 64:
+        if c < 71:
+            return 1
+    if c > 96:
+        if c < 103:
+            return 1
+    return 0
+
+
+# The place after the digits from प (० when there are none)
+def digits_end(src: B, p, e):
+    q = p
+    run = 1
+    while run == 1:
+        run = 0
+        if q < e:
+            c = src[q]
+            if c > 47:
+                if c < 58:
+                    q += 1
+                    run = 1
+    if q == p:
+        return 0
+    return q
+
+
+# The place after the number at स्था: -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?, else ०
+def check_number(src: B, pos, e):
+    p = pos
+    if src[p] == 45:
+        p += 1
+    if p < e:
+        c = src[p]
+    else:
+        return 0
+    if c == 48:
+        p += 1
+    else:
+        p = digits_end(src, p, e)
+        if p == 0:
+            return 0
+    if p < e:
+        if src[p] == 46:
+            p = digits_end(src, p + 1, e)
+            if p == 0:
+                return 0
+    if p < e:
+        c = src[p]
+        mark = 0
+        if c == 101:
+            mark = 1
+        if c == 69:
+            mark = 1
+        if mark == 1:
+            p += 1
+            if p < e:
+                c = src[p]
+                if c == 43:
+                    p += 1
+                if c == 45:
+                    p += 1
+            p = digits_end(src, p, e)
+            if p == 0:
+                return 0
+    return p
+
+
+# The place after the n octets packed in w (first octet lowest) at स्था, else ०
+def check_word(src: B, pos, e, w, n):
+    if pos + n > e:
+        return 0
+    j = 0
+    while j < n:
+        if src[pos + j] != ((w >> (j * 8)) & 255):
+            return 0
+        j += 1
+    return pos + n
+
+
+# After "{" or ",": white space, a member name, white space, ":". The place after the colon, else ०.
+def member_head(src: B, pos, e):
+    p = ws(src, pos, e)
+    if p < e:
+        c = src[p]
+    else:
+        return 0
+    if c != 34:
+        return 0
+    p = check_string(src, p, e)
+    if p == 0:
+        return 0
+    p = ws(src, p, e)
+    if p < e:
+        c = src[p]
+    else:
+        return 0
+    if c != 58:
+        return 0
+    return p + 1
+
+
+# १ when मूलम्[आ .. अन्त्यः) is exactly one JSON value, with white space around it allowed;
+# ० when it is not. Objects and lists may be nested ६४ deep.
+def check(src: B, start, e):
+    p = start
+    depth = 0
+    objs = 0
+    run = 1
+    while run == 1:
+        # a value begins at p
+        p = ws(src, p, e)
+        if p < e:
+            c = src[p]
+        else:
+            return 0
+        after = 1
+        bit = 0
+        if c == 123:
+            bit = 1
+        if c == 91:
+            bit = 2
+        if bit > 0:
+            if depth == 64:
+                return 0
+            if bit == 1:
+                objs = objs + (1 << depth)
+            depth += 1
+            p = ws(src, p + 1, e)
+            if p < e:
+                c = src[p]
+            else:
+                return 0
+            close = 93
+            if bit == 1:
+                close = 125
+            if c == close:
+                depth -= 1
+                if bit == 1:
+                    objs = objs - (1 << depth)
+                p += 1
+            else:
+                after = 0
+                if bit == 1:
+                    p = member_head(src, p, e)
+                    if p == 0:
+                        return 0
+        else:
+            if c == 34:
+                p = check_string(src, p, e)
+            else:
+                lit = 0
+                if c == 116:
+                    p = check_word(src, p, e, 1702195828, 4)
+                    lit = 1
+                if c == 102:
+                    p = check_word(src, p, e, 435728179558, 5)
+                    lit = 1
+                if c == 110:
+                    p = check_word(src, p, e, 1819047278, 4)
+                    lit = 1
+                if lit == 0:
+                    p = check_number(src, p, e)
+            if p == 0:
+                return 0
+        # after a value: a comma, the end of what holds it, or the end of the text
+        while after == 1:
+            p = ws(src, p, e)
+            if depth == 0:
+                if p == e:
+                    return 1
+                return 0
+            if p < e:
+                c = src[p]
+            else:
+                return 0
+            top = (objs >> (depth - 1)) & 1
+            close = 93
+            if top == 1:
+                close = 125
+            if c == 44:
+                p += 1
+                after = 0
+                if top == 1:
+                    p = member_head(src, p, e)
+                    if p == 0:
+                        return 0
+            else:
+                if c != close:
+                    return 0
+                depth -= 1
+                if top == 1:
+                    objs = objs - (1 << depth)
+                p += 1
+    return 0
