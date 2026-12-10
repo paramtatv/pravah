@@ -469,21 +469,28 @@ done
 cmp -s "$O.rlast" "$PUB/sub/index.html"
 echo "✓ Confinement verified: $n traversal and dotfile attempts (encoded, double-encoded, backslash, NUL, overlong UTF-8, both scripts) all refused, none returned the signing key"
 
-# 8c. An application's own file limit (examples/namaste.t1 sets पत्रसीमा to 131,072): a longer file is 500
+# 8c. An application's own limits (examples/namaste.t1 sets पत्रसीमा to 131,072 and उत्तरसीमा to 524,288):
+#     a longer file is 500, also once a long written response has grown the buffer past पत्रसीमा;
+#     a written response longer than 64 KiB is sent whole, one longer than उत्तरसीमा is 500
 live "$TEST_DIR" "$TEST_DIR/lim.log" 18319 build/namaste.elf > "$TEST_DIR/lim.out" 2> "$TEST_DIR/lim.err" &
 PID8=$!
 wait_listen "$TEST_DIR/lim.err"
 S='http://127.0.0.1:18319'; O="$TEST_DIR/lim"
 head -c 131072 "$PUB/huge.bin" > "$PUB/fits.bin"
 curl -s -D "$O.h1" -o "$O.r1" "$S/पत्राणि/fits.bin" \
-    --next -s -D "$O.h2" -o "$O.r2" "$S/patraani/huge.bin" \
-    --next -s -D "$O.h3" -o "$O.r3" "$S/patraani/huge.txt" \
-    --next -s -D "$O.h4" -o "$O.r4" -H 'Connection: close' "$S/patraani/big.txt"
+    --next -s -D "$O.h2" -o "$O.r2" "$S/gananaa/kramah?sankhyaa=30000" \
+    --next -s -D "$O.h3" -o "$O.r3" "$S/patraani/huge.bin" \
+    --next -s -D "$O.h4" -o "$O.r4" "$S/patraani/huge.txt" \
+    --next -s -D "$O.h5" -o "$O.r5" "$S/गणना/क्रमः?सङ्ख्या=100000" \
+    --next -s -D "$O.h6" -o "$O.r6" -H 'Connection: close' "$S/patraani/big.txt"
 wait "$PID8"
-LIM_CODES=$(for i in 1 2 3 4; do head -n 1 "$O.h$i"; done)
-expect_codes "$LIM_CODES" "200 500 500 200" "an application's file limit"
-cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r4" "$PUB/big.txt"
-echo "✓ File limit verified: a file of exactly पत्रसीमा octets is served, longer ones are 500, and the server carries on"
+LIM_CODES=$(for i in 1 2 3 4 5 6; do head -n 1 "$O.h$i"; done)
+expect_codes "$LIM_CODES" "200 200 500 500 500 200" "an application's file and response limits"
+cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r6" "$PUB/big.txt"
+[ "$(wc -c < "$O.r2" | tr -d ' ')" = "168923" ]                     # {"sankhyaa":30000,"kramah":[1,...,30000]}
+grep -a -q -F ',29999,30000]}' "$O.r2"
+grep -a -q -F '{"दोषः":500}' "$O.r5"
+echo "✓ File and response limits verified: a file of exactly पत्रसीमा octets is served, longer ones are 500 (also after the buffer grew past पत्रसीमा); a written response of 168,923 octets is sent whole, one over उत्तरसीमा is 500, and the server carries on"
 export YANTRA_STEPS=100000000
 
 # 9. Request bodies and cookies (examples/namaste.t1): form fields, JSON members, cookies read and set

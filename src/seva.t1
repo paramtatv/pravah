@@ -34,8 +34,8 @@
 ॰
 ॰ Limits: header block ८१९२ octets (431), request body ६५५३६ (413) unless its route takes
 ॰ it in pieces (then स्रुतदेहसीमा, १ GiB unless changed), a response
-॰ body the application writes ६५५३६ unless streamed (500), a file पत्रसीमा
-॰ (१६ MiB unless changed), ६४ routes, १२८ declared names, ९ path parameters in
+॰ body the application writes उत्तरसीमा (१६ MiB unless changed; 500 beyond it; a
+॰ streamed body has none), a file पत्रसीमा (१६ MiB unless changed), ६४ routes, १२८ declared names, ९ path parameters in
 ॰ a route. A chunked request body is decoded; any other
 ॰ Transfer-Encoding is refused (501). One connection at a time: that is the runtime's socket device.
 ॰ ============================================================================
@@ -146,6 +146,10 @@
 ॰ --- files: the longest file पत्रोत्तरम् serves. The response buffer grows to fit a file, once,
 ॰     and stays that size (देहक्षमता). ---
 सार्वजनिक चरः पत्रसीमा ॱॱ न६४ भवति १६७७७२१६ ।
+॰ --- the longest body the application may write (वर्णलेखः and the writers built on it). The
+॰     buffer starts at ६५५३६ octets and grows as it is written, and stays that size; beyond
+॰     this the response is 500. ---
+सार्वजनिक चरः उत्तरसीमा ॱॱ न६४ भवति १६७७७२१६ ।
 सार्वजनिक चरः देहक्षमता ॱॱ न६४ भवति ६५५३६ ।
 
 ॰ --- a JSON body: the object or list the member readers look in. ० ०: the whole body.
@@ -1552,12 +1556,21 @@
 
 ॰ Append one octet
 सार्वजनिक वृत्तिः वर्णलेखः आदाय व ॱॱ न६४ ददाति न६४ आदि
-    यदि उत्तरदै न्यूनम् ६५५३६ आदि
+    यदि उत्तरदै न्यूनम् देहक्षमता आदि
         उत्तरदेहः अङ्कः उत्तरदै अन्तः भवति व ।
         उत्तरदै भवति उत्तरदै योगः १ ।
-    इति अन्यथा आदि
-        उत्तरातिक्रमः भवति १ ।
+        प्रत्यागमनम् ० ।
     इति
+    ॰ the buffer is full: it grows by this octet, up to उत्तरसीमा
+    यदि उत्तरदै न्यूनम् उत्तरसीमा आदि
+        यदि उत्तरदै समम् देहक्षमता आदि
+            उत्तरदेहः अङ्कः उत्तरदै अन्तः भवति व ।
+            देहक्षमता भवति देहक्षमता योगः १ ।
+            उत्तरदै भवति उत्तरदै योगः १ ।
+            प्रत्यागमनम् ० ।
+        इति
+    इति
+    उत्तरातिक्रमः भवति १ ।
     प्रत्यागमनम् ० ।
 इति
 
@@ -3212,6 +3225,12 @@
             इति
         इति
     इति
+    ॰ the buffer may have grown past पत्रसीमा for a long written response: the limit still holds
+    यदि दै न्यूनम् आरभ्य ० वियोगः ६ समाप्तम् आदि
+        यदि दै अधिकम् पत्रसीमा आदि
+            प्रत्यागमनम् आरभ्य ० वियोगः ६ समाप्तम् ।
+        इति
+    इति
     प्रत्यागमनम् दै ।
 इति
 
@@ -3883,7 +3902,7 @@
 ॰ response. The first call sends the status line and headers, so set स्थितिः,
 ॰ पाठप्रकारः and any headers before it. HTTP/1.1 clients get chunked transfer
 ॰ coding; an HTTP/1.0 client gets the octets and the connection closes at the
-॰ end. Finish with प्रेषणम् as usual. A streamed body has no ६५५३६ limit;
+॰ end. Finish with प्रेषणम् as usual. A streamed body has no उत्तरसीमा limit;
 ॰ each piece has.
 सार्वजनिक वृत्तिः स्रावणम् ददाति न६४ आदि
     यदि उत्तरशेषम् समम् ० आदि

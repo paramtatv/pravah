@@ -8,6 +8,10 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: written responses longer than 64 KiB
+- **`उत्तरसीमा`** (default 16 MiB): the response buffer grows as the application writes, instead of stopping at 65,536 octets with a `500`. Beyond `उत्तरसीमा` the response is still `500`. `पत्रसीमा` is now checked against the file's length, not only against the buffer, so a buffer grown by a long written response does not let a longer file through.
+- **Example:** `GET /गणना/क्रमः?सङ्ख्या=N` writes the numbers 1..N; it allows itself 512 KiB.
+
 ### Added: a JSON body that is not JSON is refused
 - **`वस्तुपठनम्ॱपरीक्षा`** (generated from `tools/gen/json_src.py`, checked by `make gen-check` against Python's strict reader on 73,064 texts): `१` when a text is exactly one JSON value: RFC 8259 grammar, text in well-formed UTF-8 (no overlong forms or surrogates), objects and lists nested up to 64 levels.
 - **`वस्तुदेहपरीक्षा`** (default `१`): a request whose Content-Type is `application/json` or ends in `+json`, with a body that is not JSON, is answered `400` by the framework and never reaches the application; a request pipelined after it is still read. `देहवस्तुपरीक्षा` and `देहवस्तुप्रकारः` let an application check for itself with the switch at `०`.

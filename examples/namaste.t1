@@ -30,6 +30,8 @@
 ॰                                         methods the path has
 ॰
 ॰   GET  /अभिवादनम्    /abhivaadanam  the old name of /नमस्ते: 301 to it, in the script that was asked
+॰   GET  /गणना/क्रमः?सङ्ख्या=N  /gananaa/kramah  the numbers 1..N: a response longer than 64 KiB
+॰                                    (this application allows itself ५१२ KiB; beyond that 500)
 ॰   OPTIONS /गणना/योगः                its own answer: POST and PATCH, and to pages of other origins
 ॰                                    only Content-Type among the request headers
 ॰
@@ -66,6 +68,8 @@
     ॰ ० in a route name is the rest of the path. This application serves no file over १३१०७२ octets.
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ८ ऽ उक्तम् पत्राणि ० इति समाप्तम् ।
     प्रवाहसेवाॱपत्रसीमा भवति १३१०७२ ।
+    ॰ and of what it writes itself: ५१२ KiB
+    प्रवाहसेवाॱउत्तरसीमा भवति ५२४२८८ ।
     अ भवति प्रवाहसेवाॱलेखनमार्गः आरभ्य ९ ऽ उक्तम् प्रपत्रम् इति समाप्तम् ।
     अ भवति प्रवाहसेवाॱलेखनमार्गः आरभ्य १० ऽ उक्तम् वस्तु इति समाप्तम् ।
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ११ ऽ उक्तम् आगमनम् इति समाप्तम् ।
@@ -86,6 +90,7 @@
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २२ ऽ उक्तम् अभिवादनम् इति समाप्तम् ।
     ॰ OPTIONS on the total: its own answer, also to pages of other origins asking first
     अ भवति प्रवाहसेवाॱविकल्पमार्गः आरभ्य २३ ऽ उक्तम् गणना योगः इति समाप्तम् ।
+    अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २४ ऽ उक्तम् गणना क्रमः इति समाप्तम् ।
     ॰ each run of the program gets a start number of its own from a counter in this file, so a
     ॰ session cookie from an earlier run opens nothing. It is ० when the file could not be
     ॰ written (no file root): this application then keeps no sessions.
@@ -251,6 +256,27 @@
         ॰ a path that has moved: the visitor is sent on, in the script they asked in
         यदि मार्गः समम् २२ आदि
             अ भवति प्रवाहसेवाॱपुनर्निर्देशनम् आरभ्य उक्तम् नमस्ते इति ऽ ३०१ समाप्तम् ।
+        इति
+
+        ॰ the numbers from १ to सङ्ख्या: a long response (१००००० of them are over half a MiB,
+        ॰ over this application's उत्तरसीमा, so 500)
+        यदि मार्गः समम् २४ आदि
+            चरः अन्तिमः ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नाङ्कः आरभ्य उक्तम् सङ्ख्या इति ऽ ० समाप्तम् ।
+            यदि अन्तिमः अधिकम् १०००००० आदि
+                प्रवाहसेवाॱस्थितिः भवति ४०० ।
+            इति अन्यथा आदि
+                अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+                अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् सङ्ख्या इति ऽ अन्तिमः समाप्तम् ।
+                अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् क्रमः इति ।
+                अ भवति प्रवाहसेवाॱसूचीआरम्भः ।
+                चरः क्र ॱॱ न६४ भवति १ ।
+                यावत् क्र न्यूनम् आरभ्य अन्तिमः योगः १ समाप्तम् आदि
+                    अ भवति प्रवाहसेवाॱअङ्कमानम् क्र ।
+                    क्र भवति क्र योगः १ ।
+                इति
+                अ भवति प्रवाहसेवाॱसूचीअन्तः ।
+                अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+            इति
         इति
 
         ॰ OPTIONS /गणना/योगः: POST and PATCH (४ + ६४), and of the request headers a page may
