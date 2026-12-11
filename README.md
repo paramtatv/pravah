@@ -97,6 +97,8 @@ The Latin form is lossy by design (ट and त both give `t`, श and ष both g
 | Response headers | `उत्तरशीर्षारम्भः` name, then `उत्तरशीर्षवर्णः` / `उत्तरशीर्षाङ्कः` / `उत्तरशीर्षखण्डः` for the value, then `उत्तरशीर्षान्तः`. Octets outside 32..126 are dropped from a value |
 | Streamed response | `स्रावणम्` sends what is written so far and keeps the response open: chunked for HTTP/1.1, plain and then closed for HTTP/1.0 |
 | A file as the response | `पत्रोत्तरम्` parameter, directory: serves a file from the granted file root (`YANTRA_FILES`), with `index.html` for a directory, the Content-Type from the extension and an `ETag`. `पत्रसीमा` is the longest file served (16 MiB unless you change it) |
+| Caching of files | `पत्रसञ्चयकालः` seconds (`०` unless changed): every file `पत्रोत्तरम्` serves, and its `304`, says `Cache-Control: public, max-age=<that>` |
+| Downloads | `पत्रावतरणम्` serves a file as `पत्रोत्तरम्` does, with `Content-Disposition: attachment` and the file's own name. `अवतरणशीर्षम्` name, start, end writes that header for any name: `filename="..."` with `_` for what is not printable ASCII, and `filename*=UTF-8''...` with the exact name when anything was replaced |
 | Validators | `उत्तरचिह्नम्` gives the body written so far an `ETag` (`W/"<CRC-32>-<length>"`) and answers `304` with no body when the request's `If-None-Match` names it. `पत्रोत्तरम्` calls it for you |
 | Part of a body (`Range`) | `खण्डोत्तरम्`, called after `उत्तरचिह्नम्`: one range of octets (`bytes=0-99`, `bytes=100-`, `bytes=-100`) is answered `206` with `Content-Range`, one wholly past the end `416`; several ranges, another unit or an `If-Range` get the whole body. Only a `200` to a `GET` is cut, never compressed, and every `200` says `Accept-Ranges: bytes`. `पत्रोत्तरम्` calls it for you |
 | Send | `प्रेषणम्` |
@@ -116,7 +118,7 @@ Limits to know: a request body is at most `देहसीमा` octets (65,536
 
 ## What is in the repository
 
-The framework is seven modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/svikriti.t1`, `src/seva.t1`, 9,848 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
+The framework is seven modules (`src/lipi.t1`, `src/sankocha.t1`, `src/vastupathana.t1`, `src/bahukhanda.t1`, `src/satrakosha.t1`, `src/svikriti.t1`, `src/seva.t1`, 10,008 lines), and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`, 539 lines), which uses the hashing, KoshaDB, resilience and counter modules as libraries. The earlier hand-written HTTP engine (`src/http11.t1`) and path checker (`src/sandbox.t1`) are gone; the framework does their work.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
@@ -204,16 +206,16 @@ Other headers are not signed, and there is one key for all clients.
 
 ## Measurements
 
-From `make bench` on one Apple M5 Max (Darwin arm64), run three times; a range is the lowest and highest of those runs, and both columns come from the same runs. The host was busier than for the earliest figures: Node.js itself started about twice as slowly as it did then, so compare the two columns with each other, not with older numbers. This is not a benchmark study.
+From `make bench` on one Apple M5 Max (Darwin arm64), run three times; a range is the lowest and highest of those runs, and both columns come from the same runs. Timings move with the load on the host (Node.js's own start-up has varied from about 90 ms to about 160 ms between sessions), so compare the two columns with each other, not with older numbers. This is not a benchmark study.
 
 | What was measured | Pravaha v0.6 | Node.js `v26.9.0`, same host |
 |---|---|---|
-| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.15`–`0.16 s` total, about `8 ms` each | `3.19`–`3.27 s` total, about `160 ms` each |
-| Peak resident memory of that process | `2.6 MB` | `44.4 MB` |
-| Cold process start + 100-case fuzz of the framework, 20 runs | `0.19`–`0.20 s` total | not measured |
-| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.40`–`0.43 s` | not measured |
-| Compile the 13 source files to an ELF | `5.7`–`5.9 s` | not applicable |
-| Sizes | `271.2 KB` ELF, `254.8 KB` server ELF, `6.0 MB` translated host image | — |
+| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.09 s` total in each run, about `5 ms` each | `1.75`–`1.99 s` total, about `90`–`100 ms` each |
+| Peak resident memory of that process | `2.6 MB` | `44.3`–`44.5 MB` |
+| Cold process start + 100-case fuzz of the framework, 20 runs | `0.12 s` total in each run | not measured |
+| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.21`–`0.24 s` | not measured |
+| Compile the 13 source files to an ELF | `3.5`–`3.6 s` | not applicable |
+| Sizes | `276.8 KB` ELF, `260.3 KB` server ELF, `5.8 MB` translated host image | — |
 
 How to read this:
 
@@ -266,7 +268,7 @@ What `make test` checks:
 5. With KoshaDB present: rows are read through the bridge, and the breaker closes again once the database files appear.
 6. Path validation (`403`), `X-Trace-Id` echo, `/metrics` counters. Then the built-in server in both scripts: hashing routes, the streamed response (chunked, HTTP/1.0, `HEAD`), `405`, exact replay.
 7. The framework: the example application over 13 requests in both scripts, exact replay, content negotiation by `Accept` (JSON, text, HTML, `406`), pipelining (also after a body refused as not JSON), HTTP/1.0 close, and the `413`, `501` and `431` refusals. Then path parameters, chunked request bodies (extension, trailer, pipelining, `400` and `413` refusals) and `Expect: 100-continue`.
-8. Static files over 26 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). `Range` over 8 more requests: a first range, a suffix, an open end, `416` past the end, several ranges, `If-Range` and `HEAD` (the whole file), and a `206` that is never compressed. Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own limits: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`, also after a long written response has grown the buffer past `पत्रसीमा`; a written response of 168,923 octets is sent whole and one over `उत्तरसीमा` is `500`; a 300,041-octet JSON body is read whole under the example's `देहसीमा` of 1 MiB.
+8. Static files over 26 requests: index files, content types, the `404`, `403` and dotfile refusals, files of 342 KB and 150 KB, an empty file, gzip responses checked with `gunzip`, and `ETag` / `If-None-Match` (`304`, a list, `*`, `HEAD`). `Range` over 8 more requests: a first range, a suffix, an open end, `416` past the end, several ranges, `If-Range` and `HEAD` (the whole file), and a `206` that is never compressed. Every file says `Cache-Control: public, max-age=0`. Then 27 traversal and dotfile attempts, none of which may return the signing key. Then the example application's own limits: a file of exactly `पत्रसीमा` octets is served and longer ones are `500`, also after a long written response has grown the buffer past `पत्रसीमा`; a written response of 168,923 octets is sent whole and one over `उत्तरसीमा` is `500`; a 300,041-octet JSON body is read whole under the example's `देहसीमा` of 1 MiB; downloads of an ASCII, a Devanagari and a quoted file name, with `filename*=` decoded as strict UTF-8 and checked against the name on disk; `Cache-Control: public, max-age=3600` from the example's `पत्रसञ्चयकालः`.
 9. Request bodies and cookies over 18 requests: form fields in both scripts, a repeated field, a body that is not a form; JSON members with escapes, `\u` keys, nesting, and mistyped bodies; a body that is not JSON refused `400`, also under `application/problem+json`, and not checked under another type; cookies read, set with attributes and removed; exact replay.
 10. Nested JSON, multipart forms and signed cookies over 20 requests: members inside objects and lists, fractions, exponents and numbers below zero; an upload in both scripts, a quoted boundary, a file with no name, a body cut short; a JSON body cut short refused `400`; signed cookies checked against Pravaha's own HMAC-SHA256, and six forgeries refused (altered value, another cookie's signature, upper-case digits, a short signature, no signature, no cookie); exact replay.
 11. Many connections, offline: `bahu` feeds the built-in server octets in pieces on five connections at once (a split request line, a split body, a split chunked body, pipelined requests), and each request is answered on its own connection. With eight places open a ninth connection gets `503`, and is admitted once one closes; a `501` and an HTTP/1.0 request end only their own connection. This tests the framework's bookkeeping, not concurrency over sockets.

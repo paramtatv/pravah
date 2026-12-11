@@ -11,7 +11,9 @@
 ॰   GET  /सूची          /suuchii     a list
 ॰   GET  /जनः/<नाम>     /janah/<name>      a path parameter, as text
 ॰   GET  /गुणनम्/<a>/<b>  /gunanam/<a>/<b>   two path parameters, as numbers
-॰   GET  /पत्राणि/<पथः>  /patraani/<path>   files from public/ in the file root (run with a file root)
+॰   GET  /पत्राणि/<पथः>  /patraani/<path>   files from public/ in the file root (run with a file root);
+॰                                    a cache may keep them an hour
+॰   GET  /अवतरणम्/<पथः> /avataranam/<path> the same files, as downloads under their own names
 ॰   POST /प्रपत्रम्      /prapatram    a form body: fields नाम and आयुः
 ॰   POST /वस्तु         /vastu        a JSON body: members नाम, आयुः and सूची
 ॰   GET  /आगमनम्       /aagamanam    counts visits in a cookie; ?नाम= is kept in a second one
@@ -105,6 +107,8 @@
     ॰ OPTIONS on the total: its own answer, also to pages of other origins asking first
     अ भवति प्रवाहसेवाॱविकल्पमार्गः आरभ्य २३ ऽ उक्तम् गणना योगः इति समाप्तम् ।
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २४ ऽ उक्तम् गणना क्रमः इति समाप्तम् ।
+    अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २५ ऽ उक्तम् अवतरणम् ० इति समाप्तम् ।
+    प्रवाहसेवाॱपत्रसञ्चयकालः भवति ३६०० ।
     ॰ each run of the program gets a start number of its own from a counter in this file, so a
     ॰ session cookie from an earlier run opens nothing. It is ० when the file could not be
     ॰ written (no file root): this application then keeps no sessions.
@@ -549,6 +553,9 @@
         यदि मार्गः समम् ८ आदि
             ॰ "public/", packed as for शीर्षान्वेषणम्
             अ भवति प्रवाहसेवाॱपत्रोत्तरम् आरभ्य ० ऽ १३३३८६२८३४६५०८६५६ ऽ ० ऽ ० समाप्तम् ।
+        इति
+        यदि मार्गः समम् २५ आदि
+            अ भवति प्रवाहसेवाॱपत्रावतरणम् आरभ्य ० ऽ १३३३८६२८३४६५०८६५६ ऽ ० ऽ ० समाप्तम् ।
         इति
 
         ॰ sends the answer; does nothing after a piece, when there is nothing to answer yet

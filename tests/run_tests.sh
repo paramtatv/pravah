@@ -474,6 +474,7 @@ H=$(tr -d '\r' < "$O.h21"); grep -q -x "Content-Range: bytes \*/$BIG_LEN" <<< "$
 H=$(tr -d '\r' < "$O.h23"); grep -q -x "Content-Range: bytes 10-19/$BIG_LEN" <<< "$H"
 H=$(tr -d '\r' < "$O.h25"); grep -q -x "Content-Length: $BIG_LEN" <<< "$H"
 for i in 3 11 22 24 25; do H=$(tr -d '\r' < "$O.h$i"); grep -q -x 'Accept-Ranges: bytes' <<< "$H"; done
+for i in 3 13 18 21; do H=$(tr -d '\r' < "$O.h$i"); grep -q -x 'Cache-Control: public, max-age=0' <<< "$H"; done
 for i in 18 19 20 23; do tr -d '\r' < "$O.h$i" | grep -q -F "ETag:" || { echo "FAIL: a 206 without the file's ETag" >&2; exit 1; }; done
 if grep -a -q -i 'Content-Encoding\|Content-Range' "$O.h22" "$O.h24" "$O.h25"; then echo "FAIL: a range applied where it must not be" >&2; exit 1; fi
 if grep -a -q -i 'Content-Encoding' "$O.h23"; then echo "FAIL: a 206 compressed" >&2; exit 1; fi
@@ -522,22 +523,43 @@ S='http://127.0.0.1:18319'; O="$TEST_DIR/lim"; J='Content-Type: application/json
 printf '{"naama":"diirgha","aayuh":7,"suuchii":[%s0]}' "$(printf '0,%.0s' $(seq 1 149999))" > "$TEST_DIR/long.json"
 [ "$(wc -c < "$TEST_DIR/long.json" | tr -d ' ')" = "300041" ]
 head -c 131072 "$PUB/huge.bin" > "$PUB/fits.bin"
+printf 'नमस्ते\n' > "$PUB/नमस्ते.txt"; printf 'quoted\n' > "$PUB/q\"x.txt"
 curl -s -D "$O.h1" -o "$O.r1" "$S/पत्राणि/fits.bin" \
     --next -s -D "$O.h2" -o "$O.r2" "$S/gananaa/kramah?sankhyaa=30000" \
     --next -s -D "$O.h3" -o "$O.r3" "$S/patraani/huge.bin" \
     --next -s -D "$O.h4" -o "$O.r4" "$S/patraani/huge.txt" \
     --next -s -D "$O.h5" -o "$O.r5" "$S/गणना/क्रमः?सङ्ख्या=100000" \
     --next -s -D "$O.h6" -o "$O.r6" -H "$J" --data-binary "@$TEST_DIR/long.json" "$S/vastu" \
+    --next -s -D "$O.h8" -o "$O.r8" "$S/avataranam/big.txt" \
+    --next -s -D "$O.h9" -o "$O.r9" "$S/अवतरणम्/नमस्ते.txt" \
+    --next -s -D "$O.h10" -o "$O.r10" "$S/avataranam/q%22x.txt" \
+    --next -s -D "$O.h11" -o "$O.r11" "$S/avataranam/nope.txt" \
     --next -s -D "$O.h7" -o "$O.r7" -H 'Connection: close' "$S/patraani/big.txt"
 wait "$PID8"
-LIM_CODES=$(for i in 1 2 3 4 5 6 7; do head -n 1 "$O.h$i"; done)
-expect_codes "$LIM_CODES" "200 200 500 500 500 200 200" "an application's file, response and request body limits"
+LIM_CODES=$(for i in 1 2 3 4 5 6 8 9 10 11 7; do head -n 1 "$O.h$i"; done)
+expect_codes "$LIM_CODES" "200 200 500 500 500 200 200 200 200 404 200" "an application's file, response and request body limits, downloads"
+# downloads: the name a client takes from Content-Disposition as RFC 6266 asks, filename*= before
+# filename=; filename*= may hold only RFC 8187 attr-chars and %HH, and must decode as strict UTF-8
+disp_name() { python3 -c 'import sys,re,urllib.parse as u
+v=[l.split(":",1)[1].strip() for l in open(sys.argv[1],encoding="latin-1").read().splitlines() if l.lower().startswith("content-disposition:")]
+v=v[0] if v else ""
+m=re.fullmatch(r"(attachment); filename=\"([ -!#-\[\]-~]*)\"(?:; filename\*=UTF-8\x27\x27((?:[A-Za-z0-9!#$&+.^_`|~-]|%[0-9A-F]{2})*))?", v)
+if not m: print("malformed:", v); sys.exit()
+print(m.group(1), u.unquote(m.group(3), errors="strict") if m.group(3) is not None else m.group(2))' "$1"; }
+[ "$(disp_name "$O.h8")" = "attachment big.txt" ]
+[ "$(disp_name "$O.h9")" = "attachment नमस्ते.txt" ]
+[ "$(disp_name "$O.h10")" = 'attachment q"x.txt' ]
+H=$(tr -d '\r' < "$O.h8"); grep -q -x 'Content-Disposition: attachment; filename="big.txt"' <<< "$H"
+H=$(tr -d '\r' < "$O.h10"); grep -q -F 'filename="q_x.txt"; filename*=UTF-8'"''"'q%22x.txt' <<< "$H"
+cmp -s "$O.r8" "$PUB/big.txt"; cmp -s "$O.r9" "$PUB/नमस्ते.txt"
+if grep -a -q -i 'Content-Disposition' "$O.h11" "$O.h7"; then echo "FAIL: a Content-Disposition where there is no download" >&2; exit 1; fi
+for i in 1 7 8 9; do H=$(tr -d '\r' < "$O.h$i"); grep -q -x 'Cache-Control: public, max-age=3600' <<< "$H"; done
 grep -a -q -F '{"naama":"diirgha","aayuh":7,"prakaarah":4}' "$O.r6"     # a 300,041-octet JSON body read whole
 cmp -s "$O.r1" "$PUB/fits.bin"; cmp -s "$O.r7" "$PUB/big.txt"
 [ "$(wc -c < "$O.r2" | tr -d ' ')" = "168923" ]                     # {"sankhyaa":30000,"kramah":[1,...,30000]}
 grep -a -q -F ',29999,30000]}' "$O.r2"
 grep -a -q -F '{"दोषः":500}' "$O.r5"
-echo "✓ File and response limits verified: a file of exactly पत्रसीमा octets is served, longer ones are 500 (also after the buffer grew past पत्रसीमा); a written response of 168,923 octets is sent whole, one over उत्तरसीमा is 500; a 300,041-octet JSON body is read whole under a देहसीमा of 1 MiB; and the server carries on"
+echo "✓ File and response limits verified: a file of exactly पत्रसीमा octets is served, longer ones are 500 (also after the buffer grew past पत्रसीमा); a written response of 168,923 octets is sent whole, one over उत्तरसीमा is 500; a 300,041-octet JSON body is read whole under a देहसीमा of 1 MiB; downloads named in Content-Disposition (ASCII, Devanagari, a quote), filename*= decoded as strict UTF-8; Cache-Control: max-age from पत्रसञ्चयकालः; and the server carries on"
 export YANTRA_STEPS=100000000
 
 # 9. Request bodies and cookies (examples/namaste.t1): form fields, JSON members, cookies read and set

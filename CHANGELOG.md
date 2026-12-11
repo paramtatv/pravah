@@ -8,6 +8,10 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: downloads, caching of files
+- **`पत्रावतरणम्`** serves a file as a download under its own name; **`अवतरणशीर्षम्`** writes `Content-Disposition: attachment` for any name, with an ASCII `filename=` and, when the name is not plain ASCII, `filename*=UTF-8''` (RFC 6266, RFC 8187). The example's `/अवतरणम्/<पथः>` uses it.
+- **`पत्रसञ्चयकालः`:** every file response, and its `304`, says `Cache-Control: public, max-age=<seconds>` (`0` unless changed; the example says an hour).
+
 ### Added: `Range` requests
 - **`खण्डोत्तरम्`** answers one range of octets with `206` and `Content-Range`, a range past the end with `416`, and the whole body for several ranges, another unit, a malformed range or an `If-Range`. `पत्रोत्तरम्` calls it, so every file up to `पत्रसीमा` can be fetched in parts (a download resumed, a video seeked). A `206` is never compressed. The range is read by `स्वीकृतिःॱखण्डयाचना`, checked against an independent reading of RFC 9110 on 100,000 headers.
 
