@@ -1,0 +1,442 @@
+<img src="../assets/readme/banner-api.png" alt="Build an API with प्रवाहसेवा: routes, two scripts, JSON, forms, cookies, uploads and responses" width="100%">
+
+# Build an API
+
+An application is one `.t1` module that imports the framework, `प्रवाहसेवा` (`src/seva.t1`). It registers its routes, then pulls requests one at a time with `प्रतीक्षा` and answers each with `प्रेषणम्`. The smallest complete program is in the [README](../README.md#write-your-own-application). This guide walks through the rest of the API, with code taken from [`examples/namaste.t1`](../examples/namaste.t1). Every call is listed in one table in the [full reference](reference.md#the-api-प्रवाहसेवा-srcsevat1).
+
+## Contents
+
+1. [The shape of an application](#1-the-shape-of-an-application)
+2. [Routes: method, path and query](#2-routes-method-path-and-query)
+3. [Two scripts, one name](#3-two-scripts-one-name)
+4. [JSON request bodies](#4-json-request-bodies)
+5. [Forms and multipart](#5-forms-and-multipart)
+6. [Cookies, signed cookies and sessions](#6-cookies-signed-cookies-and-sessions)
+7. [Long bodies and uploads](#7-long-bodies-and-uploads)
+8. [Responses](#8-responses)
+9. [What the framework does for you, and its limits](#9-what-the-framework-does-for-you-and-its-limits)
+
+## 1. The shape of an application
+
+The entry function is `मुख्यम्`. It registers routes by number, sets any switches, and then loops on `प्रतीक्षा`. `प्रतीक्षा` returns `१` when a request is ready and `०` when the connection has ended. `प्राप्तमार्गः` is the number you registered for the route that matched (`०` if none). The example's loop starts like this:
+
+```
+॰ प्रतीक्षा returns १ for a request to answer. For the upload route alone it also returns
+॰ २ (a piece of the body has arrived; nothing to answer yet) and ३ (the upload ended early).
+चरः घटना ॱॱ न६४ भवति प्रवाहसेवाॱप्रतीक्षा ।
+यावत् घटना असमम् ० आदि
+    चरः मार्गः ॱॱ न६४ भवति प्रवाहसेवाॱप्राप्तमार्गः ।
+    यदि घटना समम् ३ आदि
+        मार्गः भवति ० ।
+    इति
+```
+
+and ends like this:
+
+```
+        ॰ sends the answer; does nothing after a piece, when there is nothing to answer yet
+        अ भवति प्रवाहसेवाॱप्रेषणम् ।
+        घटना भवति प्रवाहसेवाॱप्रतीक्षा ।
+    इति
+    प्रत्यागमनम् ० ।
+इति
+```
+
+Build and serve an application with:
+
+```bash
+make app APP=examples/namaste.t1 PORT=8080     # build the app with the framework and serve it
+```
+
+Sassembly has no function values yet, so there is no `use(fn)`: code that must run before every route goes at the top of the application's loop, after `प्रतीक्षा`. To answer there and skip the route, set `स्थितिः` and clear the route number your loop dispatches on, as the example does for its session routes when it has no start number.
+
+## 2. Routes: method, path and query
+
+A route is registered with a number and a name. The method is chosen by the call:
+
+| Method | Call |
+|---|---|
+| `GET` | `पठनमार्गः` |
+| `POST` | `लेखनमार्गः` |
+| `PUT` | `स्थापनमार्गः` |
+| `DELETE` | `लोपमार्गः` |
+| `PATCH` | `परिवर्तनमार्गः` |
+| `OPTIONS` | `विकल्पमार्गः` (in place of the framework's own `204`) |
+| `GET /` | `मूलमार्गः` number |
+
+A space in the name separates path segments. A digit `१`..`९` as a segment is a path parameter: `उक्तम् जनः १ इति` answers `/जनः/<anything>` and `/janah/<anything>`. Read it with `मार्गाङ्गाङ्कः` (number), `मार्गाङ्गमानम्` (JSON text), `मार्गाङ्गदैर्घ्यम्` or `मार्गाङ्गवर्णः`. `०` as the last segment takes the rest of the path: `उक्तम् पत्राणि ० इति` answers `/पत्राणि/a/b/c`, and the rest is parameter number `०`.
+
+The example registers its routes like this:
+
+```
+चरः अ ॱॱ न६४ भवति ० ।
+अ भवति प्रवाहसेवाॱमूलमार्गः १ ।
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २ ऽ उक्तम् नमस्ते इति समाप्तम् ।
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ३ ऽ उक्तम् गणना वर्गः इति समाप्तम् ।
+अ भवति प्रवाहसेवाॱलेखनमार्गः आरभ्य ४ ऽ उक्तम् गणना योगः इति समाप्तम् ।
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ५ ऽ उक्तम् सूची इति समाप्तम् ।
+॰ a digit in a route name is a path parameter
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ६ ऽ उक्तम् जनः १ इति समाप्तम् ।
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ७ ऽ उक्तम् गुणनम् १ २ इति समाप्तम् ।
+॰ ० in a route name is the rest of the path. This application serves no file over १३१०७२ octets.
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ८ ऽ उक्तम् पत्राणि ० इति समाप्तम् ।
+प्रवाहसेवाॱपत्रसीमा भवति १३१०७२ ।
+॰ and of what it writes itself: ५१२ KiB
+प्रवाहसेवाॱउत्तरसीमा भवति ५२४२८८ ।
+```
+
+A path parameter is read back by its number:
+
+```
+यदि मार्गः समम् ६ आदि
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् नाम इति ।
+    अ भवति प्रवाहसेवाॱमार्गाङ्गमानम् १ ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+Query parameters are read by name: `प्रश्नाङ्कः` name, default → number; `प्रश्नपाठः` name, buffer → decoded text length. A query name is matched in either spelling: `?सङ्ख्या=12` or `?sankhyaa=12`.
+
+Inside the loop, `विधिः` gives the method and `प्राप्तलिपिः` the script the request came in. Request headers are read with `शीर्षान्वेषणम्` and `शीर्षाङ्कः` (the header name is ASCII, packed eight octets per word). The raw request is `निवेदनवर्णः` position; the target runs from `लक्ष्यआरम्भः` to `लक्ष्यअन्तः`.
+
+## 3. Two scripts, one name
+
+Sassembly source is Devanagari, so route names, query names and JSON keys are written in Devanagari. Each name also has one fixed ASCII spelling, the Pravaha Latin form, produced by `src/lipi.t1`:
+
+- A route is matched in both spellings for every request, so a Latin path can carry a Devanagari parameter value (`/janah/राम`) and the other way round. JSON keys follow the spelling of the route that matched.
+- A route answers at both spellings: `उक्तम् गणना वर्गः इति` is `/गणना/वर्गः` and `/gananaa/vargah`. A space in the name separates path segments.
+- A query parameter is matched in either spelling: `?सङ्ख्या=12` or `?sankhyaa=12`.
+- JSON keys written with `कुञ्जी` follow the script of the request path. Text values are sent as written.
+
+The Latin form is lossy by design (ट and त both give `t`, श and ष both give `sh`, long vowels double: आ is `aa`). Two different Devanagari names can share a Latin form; the first one registered wins. The Devanagari form is the exact one.
+
+To give a name a Latin form of your own, call `लातिननाम` name, Latin form before the routes that use the name: `स्वास्थ्यम्` then answers as `health` in place of its transliteration. It applies to path segments, query names, JSON keys and name values.
+
+## 4. JSON request bodies
+
+The JSON readers find a member by its Devanagari name or its Latin form:
+
+- `देहवस्त्वन्वेषणम्` name → the kind of that member (`०` absent, `१` text, `२` number, `३` object, `४` list, `५` true, `६` false, `७` null).
+- `देहवस्त्वङ्कः` name, default → whole number.
+- `देहवस्तुदशमाङ्कः` name, digits, default → the number times ten to that power (`12.5` with `२` is `१२५०`).
+- `देहवस्तुपाठः` name, buffer → decoded text length.
+
+```
+॰ a JSON body: members by name; देहवस्त्वन्वेषणम् says what kind of value a member has
+यदि मार्गः समम् १० आदि
+    चरः वदै ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्तुपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+    चरः वआयुः ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्त्वङ्कः आरभ्य उक्तम् आयुः इति ऽ ० समाप्तम् ।
+    चरः वप्रकारः ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्त्वन्वेषणम् उक्तम् सूची इति ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् नाम इति ।
+    अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ वदै समाप्तम् ।
+    ॰ दशमयुग्मम् with ० digits writes a whole number with its sign
+    अ भवति प्रवाहसेवाॱदशमयुग्मम् आरभ्य उक्तम् आयुः इति ऽ वआयुः ऽ ० समाप्तम् ।
+    अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् प्रकारः इति ऽ वप्रकारः समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+**Nested JSON.** `देहवस्तुप्रवेशः` name steps into a member that is an object or a list; the readers then look there. `देहवस्तुनिर्गमः` steps back out, `देहवस्तुमूलम्` returns to the whole body. In a list: `देहसूचीदैर्घ्यम्`, `देहसूच्यङ्गम्` index → kind, `देहसूच्यङ्कः`, `देहसूचीदशमाङ्कः`, `देहसूचीपाठः`, and `देहसूचीप्रवेशः` index to step into an element. Up to 32 levels.
+
+```
+॰ a nested JSON body: step into a member, read it, step back out
+॰   {"ग्राहकः":{"नाम":"..."},"वस्तूनि":[{"मूल्यम्":12.5,"गणना":2}, ...],"अपचयः":-1.25}
+यदि मार्गः समम् १३ आदि
+    चरः ग्रादै ॱॱ न६४ भवति ० ।
+    चरः क्रप्र ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्तुप्रवेशः उक्तम् ग्राहकः इति ।
+    यदि क्रप्र समम् ३ आदि
+        ग्रादै भवति प्रवाहसेवाॱदेहवस्तुपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+        अ भवति प्रवाहसेवाॱदेहवस्तुनिर्गमः ।
+    इति
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् ग्राहकः इति ।
+    अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ ग्रादै समाप्तम् ।
+    ॰ prices are read in hundredths: there are no fractions in this language
+    चरः क्रकुलम् ॱॱ न६४ भवति ० ।
+    चरः वगणः ॱॱ न६४ भवति ० ।
+    क्रप्र भवति प्रवाहसेवाॱदेहवस्तुप्रवेशः उक्तम् वस्तूनि इति ।
+    यदि क्रप्र समम् ४ आदि
+        वगणः भवति प्रवाहसेवाॱदेहसूचीदैर्घ्यम् ।
+        चरः वक्र ॱॱ न६४ भवति ० ।
+        यावत् वक्र न्यूनम् वगणः आदि
+            चरः अप्र ॱॱ न६४ भवति प्रवाहसेवाॱदेहसूचीप्रवेशः वक्र ।
+            यदि अप्र समम् ३ आदि
+                चरः मूल्यम् ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्तुदशमाङ्कः आरभ्य उक्तम् मूल्यम् इति ऽ २ ऽ ० समाप्तम् ।
+                चरः वगणना ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्त्वङ्कः आरभ्य उक्तम् गणना इति ऽ १ समाप्तम् ।
+                क्रकुलम् भवति क्रकुलम् योगः आरभ्य मूल्यम् गुणनम् वगणना समाप्तम् ।
+                अ भवति प्रवाहसेवाॱदेहवस्तुनिर्गमः ।
+            इति
+            वक्र भवति वक्र योगः १ ।
+        इति
+        अ भवति प्रवाहसेवाॱदेहवस्तुनिर्गमः ।
+    इति
+    ॰ a number below zero is its two's complement, so adding it takes it away
+    चरः अपचयः ॱॱ न६४ भवति प्रवाहसेवाॱदेहवस्तुदशमाङ्कः आरभ्य उक्तम् अपचयः इति ऽ २ ऽ ० समाप्तम् ।
+    क्रकुलम् भवति क्रकुलम् योगः अपचयः ।
+    अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् वस्तूनि इति ऽ वगणः समाप्तम् ।
+    अ भवति प्रवाहसेवाॱदशमयुग्मम् आरभ्य उक्तम् अपचयः इति ऽ अपचयः ऽ २ समाप्तम् ।
+    अ भवति प्रवाहसेवाॱदशमयुग्मम् आरभ्य उक्तम् योगः इति ऽ क्रकुलम् ऽ २ समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+**Numbers below zero.** A reader returns one as its two's complement, so adding it subtracts; `अङ्कऋणम्` is `१` after reading one. Comparisons in Sassembly are unsigned, so test `अङ्कऋणम्` rather than comparing with zero. `दशममानम्` / `दशमयुग्मम्` value, digits write such a number back with its sign and that many fraction digits.
+
+**A body that is not JSON.** With `वस्तुदेहपरीक्षा` `१` (the default), a request whose Content-Type is `application/json` or ends in `+json` and whose body is not exactly one JSON value is answered `400` before it reaches the application, and the next request on the connection is still read. Checked: the grammar of RFC 8259, text in well-formed UTF-8, nesting up to 64 levels. Set it to `०` to see such bodies yourself; `देहवस्तुपरीक्षा` → `१` when the body is JSON, and `देहवस्तुप्रकारः` → `१` when the Content-Type says JSON.
+
+The JSON reader builds nothing in memory: it finds a member or a list element where it lies, so stepping through a list of n elements one by one costs n scans of that list. It reads text (all escapes, `\u` and surrogate pairs included) and numbers with a sign, a fraction and an exponent, up to 9,223,372,036,854,775,800 either way.
+
+## 5. Forms and multipart
+
+`रूपाङ्कः` name, default → number. `रूपपाठः` name, buffer → text length. They read a body sent as `application/x-www-form-urlencoded` or as `multipart/form-data`; with any other Content-Type there are no fields.
+
+```
+॰ a form: रूपपाठः decodes a text field, रूपाङ्कः reads a number
+यदि मार्गः समम् ९ आदि
+    चरः रूदै ॱॱ न६४ भवति प्रवाहसेवाॱरूपपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् नाम इति ।
+    अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ रूदै समाप्तम् ।
+    अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् आयुः इति ऽ आरभ्य प्रवाहसेवाॱरूपाङ्कः आरभ्य उक्तम् आयुः इति ऽ ० समाप्तम् समाप्तम् समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+**Uploaded files.** `रूपपत्रम्` name → `१` when a multipart form carries a file under that field. The file's octets are then in the body from `रूपपत्रारम्भः`, `रूपपत्रदैर्घ्यम्` of them: read them with `देहवर्णः`. `रूपपत्रनाम` buffer and `रूपपत्रप्रकारः` buffer give the name and Content-Type the client sent; a name sent as `filename*=UTF-8''...` is preferred and decoded. The name is the client's word: check it before using it as a path.
+
+```
+॰ a multipart form: रूपपाठः reads a text field as before; रूपपत्रम् finds a file
+यदि मार्गः समम् १४ आदि
+    चरः शीदै ॱॱ न६४ भवति प्रवाहसेवाॱरूपपाठः आरभ्य उक्तम् शीर्षकम् इति ऽ पाठपात्रम् समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् शीर्षकम् इति ।
+    अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ शीदै समाप्तम् ।
+    चरः पत्रमस्ति ॱॱ न६४ भवति प्रवाहसेवाॱरूपपत्रम् उक्तम् पत्रम् इति ।
+    यदि पत्रमस्ति समम् १ आदि
+        चरः पनादै ॱॱ न६४ भवति प्रवाहसेवाॱरूपपत्रनाम पाठपात्रम् ।
+        अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् पत्रनाम इति ।
+        अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ पनादै समाप्तम् ।
+        चरः पप्रदै ॱॱ न६४ भवति प्रवाहसेवाॱरूपपत्रप्रकारः पाठपात्रम् ।
+        अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् प्रकारः इति ।
+        अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ पप्रदै समाप्तम् ।
+        अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् दैर्घ्यम् इति ऽ प्रवाहसेवाॱरूपपत्रदैर्घ्यम् समाप्तम् ।
+        ॰ the file's octets are in the body from रूपपत्रारम्भः: here, their sum
+        चरः पयोगः ॱॱ न६४ भवति ० ।
+        चरः पक्र ॱॱ न६४ भवति ० ।
+        यावत् पक्र न्यूनम् प्रवाहसेवाॱरूपपत्रदैर्घ्यम् आदि
+            पयोगः भवति पयोगः योगः आरभ्य प्रवाहसेवाॱदेहवर्णः आरभ्य प्रवाहसेवाॱरूपपत्रारम्भः योगः पक्र समाप्तम् समाप्तम् ।
+            पक्र भवति पक्र योगः १ ।
+        इति
+        अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् योगः इति ऽ पयोगः समाप्तम् ।
+    इति अन्यथा आदि
+        प्रवाहसेवाॱस्थितिः भवति ४०० ।
+    इति
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+A multipart field or file is read between its boundaries as sent; a field name is matched between its quotes. A `filename*=` in UTF-8 or ISO-8859-1 is read and given as UTF-8; one in another character set is not read. A form longer than one body is read as it arrives; see [section 7](#7-long-bodies-and-uploads).
+
+## 6. Cookies, signed cookies and sessions
+
+**Cookies.** Read: `स्मृतिचिह्नाङ्कः` name, default → number; `स्मृतिचिह्नपाठः` name, buffer → length. Set: `स्मृतिचिह्नस्थापनम्` name, text, length, age, flags; `स्मृतिचिह्नाङ्कस्थापनम्` name, number, age, flags; `स्मृतिचिह्नलोपः` name. Age is `Max-Age` in seconds (`०`: until the browser closes). Flags add up: `१` HttpOnly, `२` Secure, `४` SameSite=Strict (otherwise Lax). The value is percent-encoded and the path is `/`.
+
+```
+॰ cookies: a visit count kept for an hour (HttpOnly), and a name kept until the browser closes
+यदि मार्गः समम् ११ आदि
+    चरः आग ॱॱ न६४ भवति प्रवाहसेवाॱस्मृतिचिह्नाङ्कः आरभ्य उक्तम् आगमनानि इति ऽ ० समाप्तम् ।
+    आग भवति आग योगः १ ।
+    अ भवति प्रवाहसेवाॱस्मृतिचिह्नाङ्कस्थापनम् आरभ्य उक्तम् आगमनानि इति ऽ आग ऽ ३६०० ऽ १ समाप्तम् ।
+    चरः प्रदै ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+    यदि प्रदै अधिकम् ० आदि
+        अ भवति प्रवाहसेवाॱस्मृतिचिह्नस्थापनम् आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् ऽ प्रदै ऽ ० ऽ ७ समाप्तम् ।
+    इति
+    चरः चिदै ॱॱ न६४ भवति प्रवाहसेवाॱस्मृतिचिह्नपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् आगमनानि इति ऽ आग समाप्तम् ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् नाम इति ।
+    अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ चिदै समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+
+यदि मार्गः समम् १२ आदि
+    अ भवति प्रवाहसेवाॱस्मृतिचिह्नलोपः उक्तम् आगमनानि इति ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् आगमनानि इति ऽ ० समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+**Signed cookies.** `मुद्राकुञ्जीस्थापनम्` key, length once, then `स्मृतिचिह्नमुद्रितस्थापनम्` / `स्मृतिचिह्नमुद्रिताङ्कस्थापनम्` to set and `स्मृतिचिह्नमुद्रितपाठः` / `स्मृतिचिह्नमुद्रिताङ्कः` to read. The cookie is `<value>.<HMAC-SHA256 of "name=value" in hex>`. After a read, `मुद्राशुद्धा` is `१` only when the cookie was there and its signature is good; otherwise nothing is returned. A signed value is at most 512 octets.
+
+```
+॰ signed cookies: the name, and a count, that the client cannot alter
+यदि मार्गः समम् १५ आदि
+    ॰ signing in is for this site's own pages only
+    अ भवति प्रवाहसेवाॱपरमूलवर्जनम् ।
+    चरः प्रनादै ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+    चरः स्थापितम् ॱॱ न६४ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रितस्थापनम् आरभ्य उक्तम् सत्रम् इति ऽ पाठपात्रम् ऽ प्रनादै ऽ ० ऽ ५ समाप्तम् ।
+    अ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रिताङ्कस्थापनम् आरभ्य उक्तम् क्रमः इति ऽ ० ऽ ० ऽ ५ समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् प्रवेशः इति ।
+    अ भवति प्रवाहसेवाॱसत्यमानम् स्थापितम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+
+यदि मार्गः समम् १६ आदि
+    चरः सदै ॱॱ न६४ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रितपाठः आरभ्य उक्तम् सत्रम् इति ऽ पाठपात्रम् समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    यदि प्रवाहसेवाॱमुद्राशुद्धा समम् ० आदि
+        प्रवाहसेवाॱस्थितिः भवति ४०१ ।
+        अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् दोषः इति ऽ ४०१ समाप्तम् ।
+    इति अन्यथा आदि
+        अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् नाम इति ।
+        अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य पाठपात्रम् ऽ ० ऽ सदै समाप्तम् ।
+        चरः सक्रमः ॱॱ न६४ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रिताङ्कः आरभ्य उक्तम् क्रमः इति ऽ ० समाप्तम् ।
+        सक्रमः भवति सक्रमः योगः १ ।
+        अ भवति प्रवाहसेवाॱस्मृतिचिह्नमुद्रिताङ्कस्थापनम् आरभ्य उक्तम् क्रमः इति ऽ सक्रमः ऽ ० ऽ ५ समाप्तम् ।
+        अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् क्रमः इति ऽ सक्रमः समाप्तम् ।
+    इति
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+**Sessions.** `सत्रारम्भः` uses this visitor's session, starting one when they have none (`सत्रनवम्` is then `१`); `सत्रग्रहणम्` only looks. `सत्राङ्कः` name, default and `सत्राङ्कस्थापनम्` name, number; `सत्रपाठः` name, buffer and `सत्रपाठस्थापनम्` name, text, length; `सत्रलोपः` name; `सत्रसमाप्तिः` ends it; `सत्रगणना`. A writer starts the session when there is none. The data stays on the server; the visitor holds a signed cookie (`satrachihnam`) naming the session, so give a key first (`मुद्राकुञ्जीस्थापनम्`). `सत्रकोषःॱसीमा` sessions (64) of `सत्रकोषःॱक्षमता` octets (1,024) each; `सत्रयुगपत्रम्` file name takes the start number from a counter in that file, so each run has its own. The [Security guide](security.md#6-signed-cookies-and-sessions) explains why that start number matters.
+
+## 7. Long bodies and uploads
+
+**A long body.** `स्रुतदेहमार्गः` route number: that route's body is taken in pieces and is not held to 65,536 octets. `प्रतीक्षा` returns `२` each time a piece has arrived (nothing to answer yet) and `१` with the last piece; the piece is the body for now (`देहदैर्घ्यम्`, `देहवर्णः`), `स्रुतप्राप्तम्` counts the octets so far and `देहपूर्णदैर्घ्यम्` is the declared Content-Length. `देहत्यागः` at a piece refuses the rest: write the answer, `प्रेषणम्`, and the connection closes. `प्रतीक्षा` returns `३` if the request ended before its last piece. `स्रुतदेहसीमा` is the longest such body (1 GiB unless you change it; `413` beyond).
+
+```
+॰ an upload: each piece is the body for now. Lines are counted as the pieces come;
+॰ the count so far is kept in the connection's first word, because another
+॰ connection may be served between two pieces.
+यदि मार्गः समम् १९ आदि
+    चरः खदै ॱॱ न६४ भवति प्रवाहसेवाॱदेहदैर्घ्यम् ।
+    यदि प्रवाहसेवाॱस्रुतप्राप्तम् समम् खदै आदि
+        अ भवति प्रवाहसेवाॱसम्पर्कशब्दलेखः आरभ्य ० ऽ ० समाप्तम् ।
+    इति
+    चरः पङ्क्तयः ॱॱ न६४ भवति प्रवाहसेवाॱसम्पर्कशब्दः ० ।
+    चरः खक्र ॱॱ न६४ भवति ० ।
+    यावत् खक्र न्यूनम् खदै आदि
+        यदि प्रवाहसेवाॱदेहवर्णः खक्र समम् १० आदि
+            पङ्क्तयः भवति पङ्क्तयः योगः १ ।
+        इति
+        खक्र भवति खक्र योगः १ ।
+    इति
+    अ भवति प्रवाहसेवाॱसम्पर्कशब्दलेखः आरभ्य ० ऽ पङ्क्तयः समाप्तम् ।
+    चरः आसीमा ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नाङ्कः आरभ्य उक्तम् सीमा इति ऽ १०४८५७६ समाप्तम् ।
+    यदि प्रवाहसेवाॱस्रुतप्राप्तम् अधिकम् आसीमा आदि
+        ॰ too long. At a piece, the rest is refused first; then the answer is written as usual.
+        अ भवति प्रवाहसेवाॱदेहत्यागः ।
+        प्रवाहसेवाॱस्थितिः भवति ४१३ ।
+    इति अन्यथा आदि
+        यदि घटना समम् १ आदि
+            अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+            अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् दैर्घ्यम् इति ऽ प्रवाहसेवाॱस्रुतप्राप्तम् समाप्तम् ।
+            अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् पङ्क्तयः इति ऽ पङ्क्तयः समाप्तम् ।
+            अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+        इति
+    इति
+इति
+```
+
+**A multipart form of any length.** On a route named with `स्रुतदेहमार्गः`, call `रूपस्रुतघटना` at each piece until it returns `०`: `१` a part begins (`रूपस्रुतनामसमम्` name, `रूपस्रुतनाम` buffer, `रूपस्रुतपत्रम्`, `रूपस्रुतपत्रनाम` buffer, `रूपस्रुतप्रकारः` buffer), `२` some of its content (`रूपस्रुतदैर्घ्यम्` octets, read with `रूपस्रुतवर्णः` index), `३` the part ends, `४` the form ends, `५` it cannot be read. Nothing of the form is kept, so a file in it may be of any length. That reader wants CR LF before each boundary, as the standard says; a part's header lines may be 2,048 octets.
+
+**Words kept per connection.** `सम्पर्कशब्दः` index → word, `सम्पर्कशब्दलेखः` index, value: 64 words for the connection the request came on, `०` when it opens. Only as many as the application has used are carried from place to place. An upload keeps its running state there, because another connection may be served between two pieces.
+
+**Connection notices.** Set `सम्पर्कसूचना` to `१`: `प्रतीक्षा` then also returns `४` when a connection opens (its first octets have arrived) and `५` when it has closed, with `सम्पर्कः` set and nothing to answer. The connection's words can still be read at `५`.
+
+**Many connections.** `प्रतीक्षा` yields each request as it becomes complete, on whichever connection, and `सम्पर्कः` is that connection's number; the application's loop does not change. The framework keeps each open connection's unread octets and reading progress in a table of `सम्पर्कसीमा` places (8 unless you set it first, at most 64, 73,728 octets each); a connection beyond that is answered `503` and counted in `अस्वीकृतगणः`. Today this is reached only offline, through `बहुनिवेशः` buffer, length, echo, whose buffer holds records of connection number, length and octets in arrival order: the socket device still serves one client. `निवेशः` buffer, length, echo feeds one connection's octets from memory, with no socket, for tests, fuzzing and command-line tools.
+
+## 8. Responses
+
+**JSON.** `वस्तुआरम्भः` / `वस्तुअन्तः` `{}`, `सूचीआरम्भः` / `सूचीअन्तः` `[]`, `कुञ्जी`, `पाठमानम्`, `अङ्कमानम्`, `सत्यमानम्`, `पाठयुग्मम्`, `अङ्कयुग्मम्`; `नाममानम्` (a name as a value, in the script of the request) and `शब्दमानम्` (a short ASCII value). Commas and string escaping are handled for you.
+
+**Raw output.** `वर्णलेखः`, `पाठलेखः`, `अङ्कलेखः`, `शब्दलेखः` (packed ASCII); set `पाठप्रकारः` for the Content-Type: `०` JSON, `१` text, `२` HTML, `३` CSS, `४` JavaScript, `५` SVG, `६` PNG, `७` JPEG, `८` GIF, `९` icon, `१०` octet-stream, `११` WebAssembly.
+
+**Status and headers.** Assign `स्थितिः` (default `200`). Response headers: `उत्तरशीर्षारम्भः` name, then `उत्तरशीर्षवर्णः` / `उत्तरशीर्षाङ्कः` / `उत्तरशीर्षखण्डः` for the value, then `उत्तरशीर्षान्तः`. Octets outside 32..126 are dropped from a value.
+
+```
+॰ PATCH: the running total is set, where POST adds to it
+यदि मार्गः समम् २१ आदि
+    कुलयोगः भवति प्रवाहसेवाॱदेहाङ्कः ।
+    अ भवति प्रवाहसेवाॱउत्तरशीर्षारम्भः आरभ्य ३०५०६४५०१९६६३९०६४ ऽ ० ऽ ० समाप्तम् ।    ॰ "X-Total"
+    अ भवति प्रवाहसेवाॱउत्तरशीर्षाङ्कः कुलयोगः ।
+    अ भवति प्रवाहसेवाॱउत्तरशीर्षान्तः ।
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् कुल योगः इति ऽ कुलयोगः समाप्तम् ।
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+**Redirects.** `पुनर्निर्देशनम्` route name, status (`०` gives `302`): `Location` is that route's path in the script the request came in, the Latin form or the Devanagari percent-encoded. For another target, `पुनर्निर्देशारम्भः` status opens the header and you write it with `उत्तरशीर्षमार्गः` route name, `उत्तरशीर्षशब्दः` packed ASCII, `उत्तरशीर्षवर्णः`, `उत्तरशीर्षखण्डः` or `उत्तरशीर्षाङ्कः`.
+
+```
+॰ a path that has moved: the visitor is sent on, in the script they asked in
+यदि मार्गः समम् २२ आदि
+    अ भवति प्रवाहसेवाॱपुनर्निर्देशनम् आरभ्य उक्तम् नमस्ते इति ऽ ३०१ समाप्तम् ।
+इति
+```
+
+**An `OPTIONS` route.** A route registered with `विकल्पमार्गः` answers the preflight for its path itself; in it `परमूलविधयः` mask sets the methods named in `Allow` and `Access-Control-Allow-Methods` (`२` GET and HEAD, `४` POST, `८` PUT, `१६` DELETE, `६४` PATCH; OPTIONS always), `अनुमतशीर्षम्` writes `Allow`, and `परमूलशीर्षानुमतिशब्दः` / `परमूलशीर्षानुमत्यन्तः` name the request headers allowed in place of echoing those asked for. Pages of other origins (CORS) are covered in the [Security guide](security.md#5-pages-of-other-origins-cors).
+
+```
+॰ OPTIONS /गणना/योगः: POST and PATCH (४ + ६४), and of the request headers a page may
+॰ send only Content-Type
+यदि मार्गः समम् २३ आदि
+    प्रवाहसेवाॱस्थितिः भवति २०४ ।
+    अ भवति प्रवाहसेवाॱपरमूलविधयः ६८ ।
+    अ भवति प्रवाहसेवाॱअनुमतशीर्षम् ।
+    अ भवति प्रवाहसेवाॱपरमूलशीर्षानुमतिशब्दः ३२७५३६४२११०२९३३९९७१ ।    ॰ "Content-"
+    अ भवति प्रवाहसेवाॱपरमूलशीर्षानुमतिशब्दः १७०१८६९९०८ ।    ॰ "Type"
+    अ भवति प्रवाहसेवाॱपरमूलशीर्षानुमत्यन्तः ।
+इति
+```
+
+**Streamed response.** `स्रावणम्` sends what is written so far and keeps the response open: chunked for HTTP/1.1, plain and then closed for HTTP/1.0.
+
+**A file as the response.** `पत्रोत्तरम्` parameter, directory: serves a file from the granted file root (`YANTRA_FILES`), with `index.html` for a directory, the Content-Type from the extension and an `ETag`. `पत्रसीमा` is the longest file served (16 MiB unless you change it).
+
+```
+यदि मार्गः समम् ८ आदि
+    ॰ "public/", packed as for शीर्षान्वेषणम्
+    अ भवति प्रवाहसेवाॱपत्रोत्तरम् आरभ्य ० ऽ १३३३८६२८३४६५०८६५६ ऽ ० ऽ ० समाप्तम् ।
+इति
+```
+
+**Validators.** `उत्तरचिह्नम्` gives the body written so far an `ETag` (`W/"<CRC-32>-<length>"`) and answers `304` with no body when the request's `If-None-Match` names it. `पत्रोत्तरम्` calls it for you.
+
+**Part of a body (`Range`).** `खण्डोत्तरम्`, called after `उत्तरचिह्नम्`: one range of octets (`bytes=0-99`, `bytes=100-`, `bytes=-100`) is answered `206` with `Content-Range`, and one wholly past the end `416`. Several ranges, another unit or an `If-Range` get the whole body. Only a `200` to a `GET` is cut, a `206` is never compressed, and every `200` says `Accept-Ranges: bytes`. `पत्रोत्तरम्` calls it for you, so a download can be resumed and a video seeked.
+
+**Caching of files.** `पत्रसञ्चयकालः` seconds (`०` unless changed): every file `पत्रोत्तरम्` serves, and its `304`, says `Cache-Control: public, max-age=<that>`.
+
+**Downloads.** `पत्रावतरणम्` serves a file as `पत्रोत्तरम्` does, with `Content-Disposition: attachment` and the file's own name (Node.js: `res.download`). `अवतरणशीर्षम्` name, start, end writes that header for any name (`res.attachment`): `filename="..."` with `_` for what is not printable ASCII, and `filename*=UTF-8''...` with the exact name when anything was replaced.
+
+**Content negotiation.** `प्रकारवरणम्` mask → of the `पाठप्रकारः` types whose bits are set (`१` JSON, `२` text, `४` HTML, ...), the one the client's `Accept` prefers; JSON first on a tie; `१२` when it accepts none of them (answer `406`). `प्रकारस्वीकार्यता` type gives one type's weight in thousandths (Node.js: `req.accepts`). Send `Vary: Accept` with such a response. The example's `/नमस्ते` answers JSON, plain text or HTML this way.
+
+**Compression.** Automatic: a text response of 256 octets or more is sent as gzip when the client accepts it and it is smaller. Set `सङ्कोचइष्टः` to `०` to turn it off; `सङ्कोचसीमा` is the longest body it is tried on (1 MiB); `सङ्कोचःॱशृङ्खलासीमा` (32) trades output size for instructions.
+
+**Send.** `प्रेषणम्`.
+
+## 9. What the framework does for you, and its limits
+
+What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method (with an `Allow` header), `204` with `Allow` for `OPTIONS` on a known path and for `OPTIONS *` (every method some route has), `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over `देहसीमा` octets (65,536 unless changed; unless its route takes the body in pieces), `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
+
+Limits to know:
+
+- A request body is at most `देहसीमा` octets (65,536 unless changed; the example allows 1 MiB), unless its route takes the body in pieces. The form and JSON readers read one piece, not the whole body, so a long multipart form is read with `रूपस्रुतघटना` instead.
+- A response the application writes may be up to `उत्तरसीमा` octets (16 MiB unless changed; `500` beyond it): the buffer starts at 65,536 and grows as it is written, and keeps that size for later responses. A streamed response has no such limit.
+- A file can be longer than 65,536 octets: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory; a `Range` is cut from the whole file.
+- A form, JSON body or cookie is read in place from the request, so each lookup scans it again; that is cheap at these sizes.
+- Sassembly has no fractions, so a number is read as a whole number or scaled by a power of ten that you choose.
+- Status lines carry the standard phrase for 35 codes; any other code is sent as `OK` or `Error`.
+- Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
+
+The full text of these limits, with the gzip figures, is in the [full reference](reference.md#write-your-own-application).
+
+---
+
+[Guides](README.md) · [README](../README.md) · [Full reference](reference.md)
