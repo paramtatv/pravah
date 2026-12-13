@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Pravaha v0.6</b> · MIT licence · written in <a href="https://github.com/paramtatv/sassembly">Sassembly v1.2.1</a> ·
+  <b>Pravaha v0.6</b> · MIT licence · written in <a href="https://github.com/paramtatv/sassembly">Sassembly v1.2.2</a> ·
   <a href="docs/README.md">Docs</a> · <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/paramtatv/sassembly">Sassembly</a> · <a href="https://github.com/paramtatv/kosha">KoshaDB</a> ·
   <a href="https://discord.gg/XvYvXR8HAh">Study group</a>
@@ -59,7 +59,7 @@ $ curl 'http://127.0.0.1:8080/gananaa/vargah?sankhyaa=12'
 {"vargah":144}
 ```
 
-You need the Sassembly `v1.2.1` native package and `yantra-run` with the `--listen` socket device; [Operations](docs/operations.md#1-building-and-testing) has the full list. The complete example, with forms, JSON bodies, cookies, sessions, uploads and static files, is [`examples/namaste.t1`](examples/namaste.t1).
+You need the Sassembly `v1.2.2` native package, which serves one loopback client natively (`NATIVE=1`), or `yantra-run` with the `--listen` socket device to serve under the emulator; [Operations](docs/operations.md#1-building-and-testing) has the full list. The complete example, with forms, JSON bodies, cookies, sessions, uploads and static files, is [`examples/namaste.t1`](examples/namaste.t1).
 
 ## How a request flows
 

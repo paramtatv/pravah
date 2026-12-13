@@ -1,4 +1,4 @@
-# प्रवाह (Pravaha) v0.6 — Sassembly v1.2.1 (.t1)
+# प्रवाह (Pravaha) v0.6 — Sassembly v1.2.2 (.t1)
 # HTTP/1.1 keep-alive demo server (one loopback client per run), KoshaDB file bridge,
 # logical-clock token bucket, circuit breaker, request-signed auth, recorded replay.
 # Build outputs (build/) are generated from src/ and are not committed.
@@ -14,7 +14,7 @@ PORT     ?= 8080
 # Instruction budget for the emulated server; it halts when this is spent.
 STEPS    ?= 1000000000
 # NATIVE=1 serves and replays with no emulator. It needs a sassembly-run that takes the socket flags
-# (--record-events LOG --listen ADDR, and --events LOG); point SASSEMBLY_RUN at it if yours is older.
+# (--record-events LOG --listen ADDR, and --events LOG), as v1.2.2's does; point SASSEMBLY_RUN at one if yours is older.
 NATIVE        ?= 0
 SASSEMBLY_RUN ?= sassembly-run
 ifeq ($(NATIVE),1)

@@ -8,6 +8,11 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Changed: Sassembly v1.2.2
+- **Built and tested with Sassembly `v1.2.2`.** Its `sassembly-run` takes `--listen`, `--record-events` and `--events`, so the native route (`NATIVE=1`, `PRAVAHA_NATIVE_RUN`) needs no wrapper of one's own; the full suite passes natively with the released package alone, and under the emulator.
+- **Under the emulator a run now starts about 0.4 s later**, because the `v1.2.2` compiler reserves a 1 GiB record region (`v1.2.1`: 512 MiB) and `yantra-run` maps it. Instruction counts are unchanged; native runs are not affected.
+- **The KoshaDB test** gives KoshaDB's own run a step budget (newer KoshaDB needs more than the default to write its demo database) and stops with KoshaDB's output when that run fails.
+
 ### Added: downloads, caching of files
 - **`पत्रावतरणम्`** serves a file as a download under its own name; **`अवतरणशीर्षम्`** writes `Content-Disposition: attachment` for any name, with an ASCII `filename=` and, when the name is not plain ASCII, `filename*=UTF-8''` (RFC 6266, RFC 8187). The example's `/अवतरणम्/<पथः>` uses it.
 - **`पत्रसञ्चयकालः`:** every file response, and its `304`, says `Cache-Control: public, max-age=<seconds>` (`0` unless changed; the example says an hour).

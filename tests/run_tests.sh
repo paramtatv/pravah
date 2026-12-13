@@ -186,7 +186,10 @@ KOSHA_SKIPPED=0
 if [ -f "$KOSHA_ELF" ]; then
     DB_SEED="$TEST_DIR/db_seed"; DB_DIR="$TEST_DIR/shared_db"
     mkdir -p "$DB_SEED" "$DB_DIR"
-    YANTRA_FILES="$DB_SEED" sassembly-run "$KOSHA_ELF" >/dev/null 2>&1
+    # KoshaDB writes its demo database; newer KoshaDB builds need well over the default step budget
+    if ! YANTRA_STEPS=4000000000 YANTRA_FILES="$DB_SEED" sassembly-run "$KOSHA_ELF" > "$TEST_DIR/kosha_seed.out" 2>&1 || [ ! -s "$DB_SEED/कोषसूची" ]; then
+        echo "FAIL: $KOSHA_ELF did not write its database (its output follows)" >&2; tail -5 "$TEST_DIR/kosha_seed.out" >&2; exit 1
+    fi
 
     live "$DB_DIR" "$TEST_DIR/db.log" 18302 build/pravaha_tcp.elf > "$TEST_DIR/db.out" 2> "$TEST_DIR/db.err" &
     PID2=$!

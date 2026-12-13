@@ -19,8 +19,8 @@ Nothing under `build/` is committed. Every ELF is built from `src/`.
 
 You need:
 
-- **Sassembly `v1.2.1`** native package (`sassembly-build`, `sassembly-run`) from the [Sassembly releases](https://github.com/paramtatv/sassembly/releases).
-- **`yantra-run`** with the `--listen` socket device, for the TCP server and its tests. The `v1.2.1` native package does not include it; build it from the Sassembly `v1.1.0` source (`crates/yantra`). It is not needed for the native route below.
+- **Sassembly `v1.2.2`** native package (`sassembly-build`, `sassembly-run`) from the [Sassembly releases](https://github.com/paramtatv/sassembly/releases).
+- **`yantra-run`** with the `--listen` socket device, for the TCP server under the emulator, which is what `make serve` and `make test` use unless told otherwise. The native package does not include it; build it from the Sassembly `v1.1.0` source (`crates/yantra`). It is not needed for the native route below.
 - **`bash`, `curl`, `xxd`, `gunzip`** for the tests. The tests do not use `openssl`: signatures are computed by Pravaha's own `hmac` command, which the suite first checks against the RFC 4231 test vector.
 - Optional: a built **KoshaDB** at `../kosha_db` (or `KOSHA_ELF=path`) for the integration test. Without it that test prints `SKIPPED` and the summary line says so. `PRAVAHA_REQUIRE_KOSHA=1` turns the skip into a failure.
 
@@ -45,7 +45,7 @@ curl -si -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-0
 make replay                        # re-run the recorded session offline
 ```
 
-**The native route.** `NATIVE=1` (for `make serve`, `make replay`, `make app`) and `PRAVAHA_NATIVE_RUN=<path to sassembly-run> make test` serve and replay through `sassembly-run --record-events LOG --listen 127.0.0.1:PORT` and `sassembly-run --events LOG`. The native runtime inside the `v1.2.1` package already implements the socket device; its `sassembly-run` wrapper refuses the flags. A wrapper that passes them through is a proposed change to Sassembly (`tools/release-native/sassembly-run`), not yet released; set `SASSEMBLY_RUN=<path>` to use one. The full suite passes on both engines. Natively the replay check compares the SHA-256 of the octets sent; the step-count check applies to the emulator only. The native socket is not faster than the emulator today: 5,000 sequential keep-alive requests took 3.97 s natively and 2.48 s emulated.
+**The native route.** `NATIVE=1` (for `make serve`, `make replay`, `make app`) and `PRAVAHA_NATIVE_RUN=<path to sassembly-run> make test` serve and replay through `sassembly-run --record-events LOG --listen 127.0.0.1:PORT` and `sassembly-run --events LOG`. The `sassembly-run` of the `v1.2.2` package takes these flags (the `v1.2.1` one refused them; with an older package, set `SASSEMBLY_RUN=<path>` to a wrapper that passes them through). The full suite passes on both engines, natively with the released `v1.2.2` `sassembly-run` and no other tool. Natively the replay check compares the SHA-256 of the octets sent; the step-count check applies to the emulator only. The native socket was not faster than the emulator when last measured (with the `v1.2.1` runtime): 5,000 sequential keep-alive requests took 3.97 s natively and 2.48 s emulated.
 
 **The instruction budget.** The server halts after `YANTRA_STEPS` instructions (`make serve` and `make app` set `STEPS=1000000000`).
 
@@ -78,17 +78,17 @@ From `make bench` on one Apple M5 Max (Darwin arm64), run three times; a range i
 
 | What was measured | Pravaha v0.6 | Node.js `v26.9.0`, same host |
 |---|---|---|
-| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.09 s` total in each run, about `5 ms` each | `1.75`–`1.99 s` total, about `90`–`100 ms` each |
-| Peak resident memory of that process | `2.6 MB` | `44.3`–`44.5 MB` |
-| Cold process start + 100-case fuzz of the framework, 20 runs | `0.12 s` total in each run | not measured |
-| 50 sequential `GET /health` from one `curl` on one keep-alive socket | `0.21`–`0.24 s` | not measured |
-| Compile the 13 source files to an ELF | `3.5`–`3.6 s` | not applicable |
-| Sizes | `276.8 KB` ELF, `260.3 KB` server ELF, `5.8 MB` translated host image | — |
+| Cold process start of a trivial program (event-loop demo + one 64-byte file write), 20 runs | `0.08 s` total in each run, about `4 ms` each | `1.67`–`2.24 s` total, about `85`–`110 ms` each |
+| Peak resident memory of that process | `2.6 MB` | `44.5`–`44.6 MB` |
+| Cold process start + 100-case fuzz of the framework, 20 runs | `0.10`–`0.12 s` total | not measured |
+| 50 sequential `GET /health` from one `curl` on one keep-alive socket, under the emulator | `0.44`–`0.47 s` (`0.25`–`0.26 s` built with `v1.2.1`; see below) | not measured |
+| Compile the 13 source files to an ELF | `3.35`–`3.39 s` | not applicable |
+| Sizes | `276.6 KB` ELF, `260.1 KB` server ELF, `6.0 MB` translated host image | — |
 
 How to read this:
 
-- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 5.8 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
-- The 50-request figure is one sequential client talking to an emulated server. It is a smoke test that keep-alive works, not a throughput number.
+- The Node.js column compares **process start-up of a trivial script**. A V8 start-up costs tens of milliseconds; a 6.0 MB static image does not. This says nothing about which is faster at serving HTTP. No Node.js server was measured.
+- The 50-request figure is one sequential client talking to an emulated server. It is a smoke test that keep-alive works, not a throughput number. Most of its rise with Sassembly `v1.2.2` is the emulator starting up, not serving: the `v1.2.2` compiler reserves a 1 GiB record region in every ELF (`v1.2.1`: 512 MiB), and `yantra-run` maps all of it, so a run starts about 0.4 s later and peaks at about 1.09 GB instead of 557 MB. The same 50-request session replays in the same 11,462,768 instructions either way. A native run is not affected.
 - The Pravaha start-up figure runs the cached translated image directly. Going through the `sassembly-run` wrapper is slower, because the wrapper hashes the ELF to find the cached image on every run.
 
 Two more figures from the reference. gzip is DEFLATE with hash chains, lazy matching and a Huffman code built per block: the 27,092-octet test file becomes 1,186 octets, a 342,455-octet one 23,788 (`gzip -6`: 23,730), and 56,298 octets of this repository's Markdown and source 17,300 (`gzip -6`: 17,177). It costs instructions: about 51 million to compress that 56 KB under the emulator.
@@ -110,7 +110,7 @@ Two more figures from the reference. gzip is DEFLATE with hash chains, lazy matc
 ## 5. What Pravaha is not yet
 
 - **Not yet a Node.js counterpart.** One TCP client per run, loopback only. `yantra-run --listen` accepts a single connection; the server handles that client's requests one after another and exits when the connection closes. There are no concurrent clients, no TLS and no HTTP/2.
-- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs under the `yantra-run` emulator by default. It also runs natively, with no emulator, when `sassembly-run` accepts the socket flags (`NATIVE=1`, see [Building and testing](#1-building-and-testing)); the released `v1.2.1` package's `sassembly-run` does not accept them yet. One native fault was seen and is not explained: after a response that ends the connection (`413`, `431`, `501`), the client sometimes never saw the close, though the response had arrived whole and the server process was gone. It appeared in about half the suite runs one afternoon and in none of 14 suite runs and 300 single runs afterwards, on the same host and binaries. The emulator has never shown it. The suite waits 10 s for such a close and, if it does not come, prints the processes and loopback sockets it finds.
+- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs under the `yantra-run` emulator by default. It also runs natively, with no emulator, with the released `v1.2.2` package's `sassembly-run` (`NATIVE=1`, see [Building and testing](#1-building-and-testing)). One native fault was seen and is not explained: after a response that ends the connection (`413`, `431`, `501`), the client sometimes never saw the close, though the response had arrived whole and the server process was gone. It appeared in about half the suite runs one afternoon and in none of 14 suite runs and 300 single runs afterwards, on the same host and binaries. The emulator has never shown it. The suite waits 10 s for such a close and, if it does not come, prints the processes and loopback sockets it finds.
 - **Not FIPS validated.** `गूढलेखः` implements the FIPS 180-4 SHA-256 algorithm and passes its published test vectors. It has not been through FIPS 140 validation and has had no side-channel review.
 - **Not a file-system sandbox.** The framework refuses request paths that contain `..` (also percent-encoded), a backslash or a control octet with `403`. It checks the path only, not headers or the query. How static files are confined is in the [Security guide](security.md#2-path-checks-and-static-files).
 - **Not load tested.** See the [measurements](#2-measurements).
