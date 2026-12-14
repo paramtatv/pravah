@@ -8,6 +8,14 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Changed: fewer instructions per request
+- **The recorded 5,000-request session now takes 178,933,898 instructions instead of 382,940,341 (−53%)**, and the octets it sends are the same. Under the emulator it replays in 1.36–1.42 s instead of 1.92–1.94 s, and 5,000 keep-alive requests take 2.44–2.46 s instead of 3.03–3.11 s. Native times did not change (replay 2.24–2.29 s, keep-alive 3.68–3.94 s), so native time is not spent on Pravaha's own instructions (see `docs/SASSEMBLY_REQUESTS.md`).
+- **Request headers** are indexed once per request (start of each line and its `:`), and a lookup compares lengths first and stops at the first octet that differs.
+- **The read loop** takes every octet already waiting, up to the header limit, before checking for a complete request. A close seen in that loop takes effect only after the octets read before it are handled.
+- **The search for the end of the headers** moves 4 octets ahead when the octet 3 ahead is neither CR nor LF.
+- **Declared names** are found through 64 hash chains, with the first declaration still winning.
+- **Route parameters** are cleared only after a route has written them. **Constant words** go straight to the socket.
+
 ### Changed: Sassembly v1.2.2
 - **Built and tested with Sassembly `v1.2.2`.** Its `sassembly-run` takes `--listen`, `--record-events` and `--events`, so the native route (`NATIVE=1`, `PRAVAHA_NATIVE_RUN`) needs no wrapper of one's own; the full suite passes natively with the released package alone, and under the emulator.
 - **Under the emulator a run now starts about 0.4 s later**, because the `v1.2.2` compiler reserves a 1 GiB record region (`v1.2.1`: 512 MiB) and `yantra-run` maps it. Instruction counts are unchanged; native runs are not affected.
