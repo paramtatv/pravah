@@ -13,10 +13,11 @@ DATA_DIR := data
 PORT     ?= 8080
 # Instruction budget for the emulated server; it halts when this is spent.
 STEPS    ?= 1000000000
-# NATIVE=1 serves and replays with no emulator. It needs a sassembly-run that takes the socket flags
-# (--record-events LOG --listen ADDR, and --events LOG), as v1.2.2's does; point SASSEMBLY_RUN at one if yours is older.
-NATIVE        ?= 0
-SASSEMBLY_RUN ?= sassembly-run
+# Serving, replaying and testing run natively by default, with no emulator. That needs a sassembly-run
+# that takes the socket flags (--record-events LOG --listen ADDR, and --events LOG), as v1.2.2's does;
+# point SASSEMBLY_RUN at one if the one on PATH is older. NATIVE=0 uses the yantra-run emulator instead.
+NATIVE        ?= 1
+SASSEMBLY_RUN ?= $(or $(PRAVAHA_NATIVE_RUN),sassembly-run)
 ifeq ($(NATIVE),1)
 LIVE   = YANTRA_STEPS=$(STEPS) YANTRA_FILES=$(PWD)/$(DATA_DIR) $(SASSEMBLY_RUN)
 REPLAY = YANTRA_STEPS=$(STEPS) YANTRA_FILES=$(PWD)/$(DATA_DIR) $(SASSEMBLY_RUN)
@@ -85,7 +86,7 @@ reset:
 	rm -rf $(DATA_DIR)
 
 test: $(T1_ELF) $(TCP_ELF) build/namaste.elf
-	./tests/run_tests.sh
+	PRAVAHA_ENGINE=$(if $(filter 1,$(NATIVE)),native,emu) PRAVAHA_NATIVE_RUN=$(SASSEMBLY_RUN) ./tests/run_tests.sh
 
 # The generated modules still match their Python sources, and the Python models pass
 gen-check:

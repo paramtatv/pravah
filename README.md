@@ -59,7 +59,7 @@ $ curl 'http://127.0.0.1:8080/gananaa/vargah?sankhyaa=12'
 {"vargah":144}
 ```
 
-You need the Sassembly `v1.2.2` native package, which serves one loopback client natively (`NATIVE=1`), or `yantra-run` with the `--listen` socket device to serve under the emulator; [Operations](docs/operations.md#1-building-and-testing) has the full list. The complete example, with forms, JSON bodies, cookies, sessions, uploads and static files, is [`examples/namaste.t1`](examples/namaste.t1).
+You need the Sassembly `v1.2.2` native package, which serves one loopback client natively (the default), or `yantra-run` with the `--listen` socket device to serve under the emulator (`NATIVE=0`); [Operations](docs/operations.md#1-building-and-testing) has the full list. The complete example, with forms, JSON bodies, cookies, sessions, uploads and static files, is [`examples/namaste.t1`](examples/namaste.t1).
 
 ## How a request flows
 

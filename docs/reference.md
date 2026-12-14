@@ -196,7 +196,7 @@ Other headers are not signed, and there is one key for all clients.
 ## What Pravaha is not yet
 
 - **Not yet a Node.js counterpart.** One TCP client per run, loopback only. `yantra-run --listen` accepts a single connection; the server handles that client's requests one after another and exits when the connection closes. There are no concurrent clients, no TLS and no HTTP/2.
-- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs under the `yantra-run` emulator by default. It also runs natively, with no emulator, with the released `v1.2.2` package's `sassembly-run` (`NATIVE=1`, see [Building and testing](#building-and-testing)). One native fault was seen and is not explained: after a response that ends the connection (`413`, `431`, `501`), the client sometimes never saw the close, though the response had arrived whole and the server process was gone. It appeared in about half the suite runs one afternoon and in none of 14 suite runs and 300 single runs afterwards, on the same host and binaries. The emulator has never shown it. The suite waits 10 s for such a close and, if it does not come, prints the processes and loopback sockets it finds.
+- **Not natively compiled end to end.** `sassembly-build` produces an RV64 ELF. For the CLI, `sassembly-run` translates that ELF to host machine code, caches it and runs it. The TCP server runs natively by default, with no emulator, with the released `v1.2.2` package's `sassembly-run`; it also runs under the `yantra-run` emulator (`NATIVE=0`, see [Building and testing](#building-and-testing)). One native fault was seen and is not explained: after a response that ends the connection (`413`, `431`, `501`), the client sometimes never saw the close, though the response had arrived whole and the server process was gone. It appeared in about half the suite runs one afternoon and in none of 14 suite runs and 300 single runs afterwards, on the same host and binaries. The emulator has never shown it. The suite waits 10 s for such a close and, if it does not come, prints the processes and loopback sockets it finds.
 - **Not FIPS validated.** `गूढलेखः` implements the FIPS 180-4 SHA-256 algorithm and passes its published test vectors. It has not been through FIPS 140 validation and has had no side-channel review.
 - **Static files are confined to `public/` by the framework, and to the file root by the runtime.** The runtime refuses any name that leaves the granted root (`..`, an absolute path, a symlink out). Inside the root, `/files/...` reads only under `public/`: the framework refuses `..` and control octets before routing, never serves a name that starts with a dot, and checks the final file name again where it opens it (no control octet, backslash, empty segment or dot-segment). The tests send 27 traversal attempts and none returns the key. The key file `प्रवाहकुञ्जी` and the KoshaDB files still sit in the same root, beside `public/`, because the runtime grants one root and the built-in server needs all three. So what separates them is those two checks. An application that serves files and holds no secrets should grant a root that contains only what it serves.
 - **Not a file-system sandbox.** The framework refuses request paths that contain `..` (also percent-encoded), a backslash or a control octet with `403`. It checks the path only, not headers or the query.
@@ -241,7 +241,7 @@ You need:
 ```bash
 make build                         # CLI, built-in demo server and the example application
 make app APP=examples/namaste.t1   # build and serve an application of your own
-make test                          # full suite
+make test                          # full suite (native; NATIVE=0 for the emulator)
 make gen-check                     # the generated modules match tools/gen, and the Python models pass (needs python3)
 make bench                         # the measurements above
 
@@ -253,13 +253,13 @@ make cli ARGS="fuzz"               # 100 generated connections through the frame
 YANTRA_STEPS=200000000 sassembly-run build/pravaha_t1.elf bahu '1:GET /hea' $'2:GET /health HTTP/1.1\r\n\r\n' $'1:lth HTTP/1.1\r\n\r\n'
 
 mkdir -p data && printf 'a-secret-of-16+-octets' > data/प्रवाहकुञ्जी
-make serve PORT=8080               # one client, then the server exits
-make serve PORT=8080 NATIVE=1      # the same, translated to host code: no emulator
+make serve PORT=8080               # one client, then the server exits (native)
+make serve PORT=8080 NATIVE=0      # the same, under the yantra-run emulator
 curl -si -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" http://127.0.0.1:8080/health
 make replay                        # re-run the recorded session offline
 ```
 
-**The native route.** `NATIVE=1` (for `make serve`, `make replay`, `make app`) and `PRAVAHA_NATIVE_RUN=<path to sassembly-run> make test` serve and replay through `sassembly-run --record-events LOG --listen 127.0.0.1:PORT` and `sassembly-run --events LOG`. The `sassembly-run` of the `v1.2.2` package takes these flags (the `v1.2.1` one refused them; with an older package, set `SASSEMBLY_RUN=<path>` to a wrapper that passes them through). The full suite passes on both engines, natively with the released `v1.2.2` `sassembly-run` and no other tool. Natively the replay check compares the SHA-256 of the octets sent; the step-count check applies to the emulator only. The native socket was not faster than the emulator when last measured (with the `v1.2.1` runtime): 5,000 sequential keep-alive requests took 3.97 s natively and 2.48 s emulated.
+**The native route (the default).** `make serve`, `make replay`, `make app` and `make test` run natively, with no emulator, through `sassembly-run --record-events LOG --listen 127.0.0.1:PORT` and `sassembly-run --events LOG`. The `sassembly-run` of the `v1.2.2` package takes these flags; the `v1.2.1` one refuses them, and `make test` then stops with a message saying so. Point `SASSEMBLY_RUN=<path>` (or, for `tests/run_tests.sh` alone, `PRAVAHA_NATIVE_RUN=<path>`) at a `v1.2.2` `sassembly-run` if the one on `PATH` is older. `NATIVE=0` (for `tests/run_tests.sh`, `PRAVAHA_ENGINE=emu`) uses the `yantra-run` emulator instead. The full suite passes on both engines. Natively the replay check compares the SHA-256 of the octets sent; the step-count check applies to the emulator only, so the emulator remains the tool for counting instructions. The native route is not faster yet: after the per-request work was cut in half, 5,000 sequential keep-alive requests took 3.68–3.94 s natively and 2.44–2.46 s emulated (`docs/SASSEMBLY_REQUESTS.md` asks Sassembly for the fixes).
 
 What `make test` checks:
 

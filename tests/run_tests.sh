@@ -5,10 +5,23 @@ cd "$(dirname "$0")/.."
 export YANTRA_STEPS=100000000
 
 # Which engine serves the socket device:
-#   default                      yantra-run (the emulator)
-#   PRAVAHA_NATIVE_RUN=<path>    a sassembly-run that takes the socket flags
-#                                (--record-events LOG --listen ADDR, and --events LOG): no emulator at all
-NATIVE_RUN="${PRAVAHA_NATIVE_RUN:-}"
+#   default                      native: sassembly-run on PATH, or PRAVAHA_NATIVE_RUN=<path>. It must take
+#                                the socket flags (--record-events LOG --listen ADDR, and --events LOG), as
+#                                v1.2.2's does. No emulator at all.
+#   PRAVAHA_ENGINE=emu           yantra-run (the emulator); the replay check then compares step counts too
+case "${PRAVAHA_ENGINE:-native}" in
+    native) NATIVE_RUN="${PRAVAHA_NATIVE_RUN:-sassembly-run}"
+            # v1.2.1 and older refuse the flags ("the package has no yantra-run flags")
+            probe=$("$NATIVE_RUN" --events /nonexistent/pravaha-probe.log /nonexistent/pravaha-probe.elf 2>&1 || true)
+            if ! command -v "$NATIVE_RUN" > /dev/null || grep -q "no yantra-run flags" <<< "$probe"; then
+                echo "✗ $NATIVE_RUN cannot serve the socket device natively: it needs the socket flags of Sassembly v1.2.2 or later."
+                echo "  It said: $probe"
+                echo "  Point PRAVAHA_NATIVE_RUN at a v1.2.2 sassembly-run, or run under the emulator with PRAVAHA_ENGINE=emu."
+                exit 1
+            fi ;;
+    emu)    NATIVE_RUN="" ;;
+    *)      echo "✗ PRAVAHA_ENGINE must be native or emu, not '${PRAVAHA_ENGINE}'"; exit 1 ;;
+esac
 live() {    # live <files dir or ""> <log> <port> <elf>
     if [ -n "$NATIVE_RUN" ]; then
         if [ -n "$1" ]; then YANTRA_FILES="$1" "$NATIVE_RUN" --record-events "$2" --listen "127.0.0.1:$3" "$4"
