@@ -8,6 +8,11 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Changed: the KoshaDB bridge reads KoshaDB v0.9
+- **`कोषसेतुः` reads directories as KoshaDB v0.9.x writes them:** manifests of format 1 and 2 (`HSOK`, `ISOK`) with up to 16,384 transaction ids, the 64 pages `कोषपृष्ठम्०` .. `कोषपृष्ठम्६३` the manifest marks, and up to 512 rows a page. It used to read the v0.4/v0.5 layout only (8 pages of at most 32 rows, 128 transaction ids), and found none of a v0.9 directory's rows. A lookup starts at page key mod 64.
+- **A marked page that is missing or damaged is now a fault** (`502`, counted by the breaker), as KoshaDB itself refuses such a directory. It used to be skipped, and its rows were silently left out.
+- **The suite has KoshaDB write 3,003 rows over all 64 pages and update two**, and checks the bridge's count, sum and rows against KoshaDB's own formula; a page with one bit flipped gives `502`.
+
 ### Changed: native by default
 - **`make serve`, `make replay`, `make app` and `make test` run natively** through `sassembly-run`, with no emulator. `NATIVE=0` (`PRAVAHA_ENGINE=emu` for `tests/run_tests.sh`) runs under `yantra-run` as before. A `sassembly-run` older than `v1.2.2` lacks the socket flags; the suite now says so and stops instead of failing later.
 - **`tests/runtime/node_baseline.sh`** runs the same 5,000-request client against a `node:http` server, beside the Rust yardsticks.

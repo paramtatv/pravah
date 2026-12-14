@@ -227,6 +227,39 @@ if [ -f "$KOSHA_ELF" ]; then
     grep -a -q '{"state":0,"faults":0}' <<< "$DB_RESP"
     grep -a -q '{"id":102,"val1":26500,"val2":1}' <<< "$DB_RESP"
     echo "✓ KoshaDB integration verified: CRC-32C pages read through the bridge; breaker OPEN -> HALF-OPEN -> CLOSED once the DB appears"
+
+    # A larger directory, written by KoshaDB itself: 3,000 more rows over all 64 pages, two updates.
+    # KoshaDB's bench inserts key 103+k with val1 = 10000 + 15k and val2 = 1 + k % 5 (k = 1..3000), so
+    # the bridge must see 3,003 rows summing to 75,500 + 30,000,000 + 67,522,500 - 15,948 - 26,499.
+    for args in "bench 3000" "update 500 7" "update 102 1"; do
+        # shellcheck disable=SC2086
+        YANTRA_STEPS=40000000000 YANTRA_FILES="$DB_SEED" sassembly-run "$KOSHA_ELF" $args > "$TEST_DIR/kosha_more.out" 2>&1 \
+            || { echo "FAIL: KoshaDB '$args' failed" >&2; tail -5 "$TEST_DIR/kosha_more.out" >&2; exit 1; }
+    done
+    kosha_ask() {  # kosha_ask <dir> <port> <path>...: the bodies and codes of GETs on one connection
+        local dir=$1 port=$2 p last; shift 2
+        live "$dir" "$TEST_DIR/kosha_ask.log" "$port" build/pravaha_tcp.elf > /dev/null 2> "$TEST_DIR/kosha_ask.err" &
+        local pid=$!
+        wait_listen "$TEST_DIR/kosha_ask.err"
+        exec 3<>/dev/tcp/127.0.0.1/"$port"
+        for p in "$@"; do last=""; [ "$p" = "${*: -1}" ] && last=$'Connection: close\r\n'; req "$p" "$last"; done >&3
+        read_fd3; exec 3<&- 3>&-
+        wait "$pid"
+    }
+    DB_BIG="$TEST_DIR/kosha_big"; mkdir -p "$DB_BIG"; cp "$DB_SEED"/* "$DB_BIG"/
+    BIG=$(kosha_ask "$DB_BIG" 18303 /api/db/status '/api/db/row?id=500' '/api/db/row?id=3103' '/api/db/row?id=102' '/api/db/row?id=99999')
+    expect_codes "$BIG" "200 200 200 200 404" "a 3,003-row KoshaDB directory"
+    grep -a -q '{"rows":3003,"sum":97555553,"crc":1}' <<< "$BIG"
+    grep -a -q '{"id":500,"val1":7,"val2":3}' <<< "$BIG"
+    grep -a -q '{"id":3103,"val1":55000,"val2":1}' <<< "$BIG"
+    grep -a -q '{"id":102,"val1":1,"val2":1}' <<< "$BIG"
+    # One flipped bit in an active page: a fault (502), as KoshaDB itself refuses the directory
+    DB_BAD="$TEST_DIR/kosha_bad"; mkdir -p "$DB_BAD"; cp "$DB_SEED"/* "$DB_BAD"/
+    python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[40] ^= 1; open(sys.argv[1], "wb").write(b)' "$DB_BAD/कोषपृष्ठम्२०"
+    # (key 148 is on page 20 = 148 % 64; a key on an undamaged page is still answered)
+    BAD=$(kosha_ask "$DB_BAD" 18304 /api/db/status '/api/db/row?id=148')
+    expect_codes "$BAD" "502 502" "a KoshaDB directory with a damaged page"
+    echo "✓ KoshaDB v0.9 format verified: 3,003 rows over 64 pages and two updates read as KoshaDB wrote them (format-2 manifest, about 47 rows a page, more than the old 32); a damaged page is a fault"
 else
     KOSHA_SKIPPED=1
     if [ "${PRAVAHA_REQUIRE_KOSHA:-0}" = "1" ]; then

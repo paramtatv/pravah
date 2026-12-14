@@ -175,7 +175,7 @@ The Latin forms are the paths and JSON keys of earlier versions, so existing cli
 
 **Token bucket (`वेगनियन्त्रकः`, `/api/limited`).** The bucket holds 4 tokens. Each request to `/api/limited` takes one; an empty bucket answers `429`. One token returns for every 8 requests the server handles on any route. The refill runs on a request counter because a program under `yantra-run --listen` has no wall clock: each wait delivers socket octets and nothing else. So this limits `/api/limited` to a share of traffic. It is not a requests-per-second limiter.
 
-**Circuit breaker (`परिपथरक्षकः`, `/api/db/*`).** The breaker wraps the KoshaDB bridge. A fault is a catalog file (`कोषसूची`) that is missing, too short or fails its CRC-32C; the route answers `502`. A row that does not exist is not a fault. After 2 consecutive faults the breaker opens and the next 3 calls answer `503` without touching the disk. The call after that is a trial: if the read succeeds the breaker closes, otherwise it opens again. The wait is counted in calls, for the same no-clock reason as above.
+**Circuit breaker (`परिपथरक्षकः`, `/api/db/*`).** The breaker wraps the KoshaDB bridge. A fault is a KoshaDB manifest (`कोषसूची`), or a page it marks that the call reads, that is missing, too short or fails its CRC-32C; the route answers `502`. A row that does not exist is not a fault. After 2 consecutive faults the breaker opens and the next 3 calls answer `503` without touching the disk. The call after that is a trial: if the read succeeds the breaker closes, otherwise it opens again. The wait is counted in calls, for the same no-clock reason as above.
 
 **Signed requests (`हस्ताक्षरपरीक्षा`, `/api/signed`).** The client sends two headers:
 
