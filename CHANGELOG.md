@@ -15,10 +15,9 @@ All notable changes to **Pravaha** are documented in this file.
 
 ### Changed: native by default
 - **`make serve`, `make replay`, `make app` and `make test` run natively** through `sassembly-run`, with no emulator. `NATIVE=0` (`PRAVAHA_ENGINE=emu` for `tests/run_tests.sh`) runs under `yantra-run` as before. A `sassembly-run` older than `v1.2.2` lacks the socket flags; the suite now says so and stops instead of failing later.
-- **`tests/runtime/node_baseline.sh`** runs the same 5,000-request client against a `node:http` server, beside the Rust yardsticks.
 
 ### Changed: fewer instructions per request
-- **The recorded 5,000-request session now takes 178,933,898 instructions instead of 382,940,341 (−53%)**, and the octets it sends are the same. Under the emulator it replays in 1.36–1.42 s instead of 1.92–1.94 s, and 5,000 keep-alive requests take 2.44–2.46 s instead of 3.03–3.11 s. Native times did not change (replay 2.24–2.29 s, keep-alive 3.68–3.94 s), so native time is not spent on Pravaha's own instructions (see `docs/SASSEMBLY_REQUESTS.md`).
+- **The recorded 5,000-request session now takes 178,933,898 instructions instead of 382,940,341 (−53%)**, and the octets it sends are the same. Under the emulator it replays in 1.36–1.42 s instead of 1.92–1.94 s, and 5,000 keep-alive requests take 2.44–2.46 s instead of 3.03–3.11 s. Native times did not change (replay 2.24–2.29 s, keep-alive 3.68–3.94 s), so native time is not spent on Pravaha's own instructions.
 - **Request headers** are indexed once per request (start of each line and its `:`), and a lookup compares lengths first and stops at the first octet that differs.
 - **The read loop** takes every octet already waiting, up to the header limit, before checking for a complete request. A close seen in that loop takes effect only after the octets read before it are handled.
 - **The search for the end of the headers** moves 4 octets ahead when the octet 3 ahead is neither CR nor LF.
