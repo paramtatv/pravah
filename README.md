@@ -101,6 +101,7 @@ Every module and every route is listed in the [full reference](docs/reference.md
 | Guide | What it covers |
 |---|---|
 | [Build an API](docs/build-an-api.md) | The `प्रवाहसेवा` framework: routes by method, path and query; two scripts, one name; JSON bodies, forms, multipart, cookies, sessions, uploads, responses |
+| [Coming from Node.js and Express](docs/coming-from-express.md) | How an Express application is laid out in Pravaha, and which Pravaha call does the work of each Express call and package |
 | [Security](docs/security.md) | The three `रक्षकः` mechanisms (token bucket, circuit breaker, signed requests), path checks, protective headers, body limits, signed cookies, CORS |
 | [Operations](docs/operations.md) | Building and testing, measurements, the access log, the native route, the legacy T0 interpreter, what Pravaha is not yet, what it needs from the runtime |
 | [KoshaDB bridge](docs/koshadb-bridge.md) | How Pravaha reads KoshaDB's page files directly, checks CRC-32C and row visibility, and guards the reads with a circuit breaker |

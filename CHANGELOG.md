@@ -8,6 +8,9 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: a guide for Node.js and Express developers
+- **`docs/coming-from-express.md`** shows one application written in Express and in Pravaha, maps each Express call and common package to its Pravaha call, explains where middleware goes, and lists what Express has that Pravaha does not yet.
+
 ### Added: text escaped for HTML
 - **`निरापदपाठलेखः` and `निरापदखण्डलेखः`** write text into an HTML response with `&`, `<`, `>`, `"` and `'` as entities, so that text from a request cannot add markup. The example's `/नमस्ते` uses it when it answers HTML with `?नाम=`, and the content-negotiation test sends `<b>"a&b'</b> राम` and checks the escaped page.
 
