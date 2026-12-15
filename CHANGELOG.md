@@ -8,6 +8,16 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: WebSockets (RFC 6455)
+- **A route can accept a WebSocket.** `वार्तास्वीकारः` checks the opening handshake and answers `101` with `Sec-WebSocket-Accept`. A request that is not a handshake can be refused with `वार्तानिषेधः` (`426 Upgrade Required`).
+- **Messages reach the application whole.** `प्रतीक्षा` returns `६` when a message has arrived, with fragments joined. The message is read with the body readers, and `वार्ताप्रकारः` says text or binary. `वार्ताप्रेषणम्` sends what the application wrote as one message. `वार्तासमापनम्` closes from the server's side.
+- **The framework handles the protocol.** It answers pings, echoes a close, and closes with `1002` on a frame that breaks RFC 6455, `1007` on text that is not UTF-8 and `1009` on a message over `देहसीमा`. Each connection keeps its own WebSocket state, so WebSockets and ordinary requests are served side by side.
+- **New module `एकसारः` (`src/sha1.t1`):** SHA-1 and base64, for the handshake. The CLI has `sha1 <text>`.
+- **The built-in server has `/api/ws` (`/सेवा/वार्ता`).** It answers `{"n":N}` with the Fibonacci number, closes on `bye`, and sends anything else back.
+- **Not included:** extensions such as `permessage-deflate`, subprotocols, and sending to connections other than the one being served.
+- **Plain HTTP costs the same.** The recorded 5,000-request session sends the same octets (SHA-256 unchanged) in 153.4M instructions, against 153.1M before.
+- Test section 17 covers SHA-1, the handshake, messages, fragments, ping and close, each protocol error, three connections offline and exact replay.
+
 ### Changed: the KoshaDB bridge reads what KoshaDB's recovery would
 - **The bridge replays KoshaDB's write-ahead log (`कोषअग्रलेखः`).** A KoshaDB process that stops before its checkpoint leaves its committed changes only in the log, and KoshaDB replays them at its next start. The bridge now does the same in memory: committed inserts, updates and deletes after the last checkpoint are applied. Uncommitted and aborted records are not applied, and a torn tail is dropped. It used to show the directory as of the last checkpoint.
 - **The bridge reads a pending commit journal (`कोषदैनिकी`).** KoshaDB writes a commit's images into the journal first and then into the files. If a process stops in between, its next start writes the journal out again. The bridge now reads the manifest and pages from a whole journal instead of from their files. A journal that is not whole is ignored, as KoshaDB drops it.

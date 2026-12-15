@@ -69,11 +69,11 @@ A hand-written RFC 9112 parser reads the request octets in a single pass: each r
 
 ## What is in the repository
 
-The framework is seven modules, and it uses `src/sha256.t1` for signed cookies. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`), which uses the hashing, KoshaDB, resilience and counter modules as libraries.
+The framework is seven modules, and it uses `src/sha256.t1` for signed cookies and `src/sha1.t1` for the WebSocket handshake. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`), which uses the hashing, KoshaDB, resilience and counter modules as libraries.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
-| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, uploads, cookies, sessions, JSON, responses, static files, `ETag` |
+| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, uploads, cookies, sessions, JSON, responses, static files, `ETag`, WebSockets |
 | `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
 | `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with hash chains, lazy matching and per-block Huffman codes; CRC-32 |
 | `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a member or a list element, decodes a string, reads a number |
@@ -81,6 +81,7 @@ The framework is seven modules, and it uses `src/sha256.t1` for signed cookies. 
 | `सत्रकोषः` | `src/satrakosha.t1` | The session store |
 | `स्वीकृतिः` | `src/svikriti.t1` | Reads an `Accept` header (the weight it gives a media type) and a `Range` header (the octets it asks for) |
 | `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
+| `एकसारः` | `src/sha1.t1` | SHA-1 and base64, for the WebSocket handshake |
 | `कोषसेतुः` | `src/kosha_bridge.t1` | Reads KoshaDB page files from a shared directory, checks CRC-32C and row visibility |
 | `रक्षकः` | `src/resilience.t1` | Token bucket, circuit breaker, signed-request check |
 | `सेवकः` | `src/sevaka.t1` | The built-in server, written once in Devanagari with a declared Latin form for each route |
