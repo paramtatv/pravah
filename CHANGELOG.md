@@ -8,6 +8,23 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Changed: the KoshaDB bridge reads what KoshaDB's recovery would
+- **The bridge replays KoshaDB's write-ahead log (`कोषअग्रलेखः`).** A KoshaDB process that stops before its checkpoint leaves its committed changes only in the log, and KoshaDB replays them at its next start. The bridge now does the same in memory: committed inserts, updates and deletes after the last checkpoint are applied. Uncommitted and aborted records are not applied, and a torn tail is dropped. It used to show the directory as of the last checkpoint.
+- **The bridge reads a pending commit journal (`कोषदैनिकी`).** KoshaDB writes a commit's images into the journal first and then into the files. If a process stops in between, its next start writes the journal out again. The bridge now reads the manifest and pages from a whole journal instead of from their files. A journal that is not whole is ignored, as KoshaDB drops it.
+- **New faults (`502`):**
+  - a whole log record with a wrong CRC-32C;
+  - a sealed journal (`KOSHAJS2`, written only under a master key);
+  - a KoshaDB v0.9.7 journal left in the log;
+  - a key that the log leaves with two rows, on the row route, or when a later record updates or deletes it.
+  
+  KoshaDB's `crash-sim` can insert a key that is already there. Both rows count in the summary.
+- **The suite checks each case against KoshaDB's own `recover` and `find`:**
+  - a directory left by KoshaDB's `crash-sim`;
+  - a log with committed, uncommitted and aborted records (written by `tests/kosha_files.py`);
+  - the same log with one bit flipped;
+  - a pending journal, and the same journal cut short by one octet.
+- **A clean directory costs the same:** a status scan of 3,003 rows takes 45.79M instructions against 45.75M before, and a lookup 8.971M against 8.967M (each including server start-up).
+
 ### Changed: the KoshaDB bridge reads KoshaDB v0.9
 - **`कोषसेतुः` reads directories as KoshaDB v0.9.x writes them:** manifests of format 1 and 2 (`HSOK`, `ISOK`) with up to 16,384 transaction ids, the 64 pages `कोषपृष्ठम्०` .. `कोषपृष्ठम्६३` the manifest marks, and up to 512 rows a page. It used to read the v0.4/v0.5 layout only (8 pages of at most 32 rows, 128 transaction ids), and found none of a v0.9 directory's rows. A lookup starts at page key mod 64.
 - **A marked page that is missing or damaged is now a fault** (`502`, counted by the breaker), as KoshaDB itself refuses such a directory. It used to be skipped, and its rows were silently left out.

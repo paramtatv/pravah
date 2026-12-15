@@ -237,8 +237,9 @@ if [ -f "$KOSHA_ELF" ]; then
             || { echo "FAIL: KoshaDB '$args' failed" >&2; tail -5 "$TEST_DIR/kosha_more.out" >&2; exit 1; }
     done
     kosha_ask() {  # kosha_ask <dir> <port> <path>...: the bodies and codes of GETs on one connection
+        # (a status scan of 3,003 rows, and a lookup that misses, read all 64 pages: about 36M instructions each)
         local dir=$1 port=$2 p last; shift 2
-        live "$dir" "$TEST_DIR/kosha_ask.log" "$port" build/pravaha_tcp.elf > /dev/null 2> "$TEST_DIR/kosha_ask.err" &
+        YANTRA_STEPS=400000000 live "$dir" "$TEST_DIR/kosha_ask.log" "$port" build/pravaha_tcp.elf > /dev/null 2> "$TEST_DIR/kosha_ask.err" &
         local pid=$!
         wait_listen "$TEST_DIR/kosha_ask.err"
         exec 3<>/dev/tcp/127.0.0.1/"$port"
@@ -260,6 +261,52 @@ if [ -f "$KOSHA_ELF" ]; then
     BAD=$(kosha_ask "$DB_BAD" 18304 /api/db/status '/api/db/row?id=148')
     expect_codes "$BAD" "502 502" "a KoshaDB directory with a damaged page"
     echo "✓ KoshaDB v0.9 format verified: 3,003 rows over 64 pages and two updates read as KoshaDB wrote them (format-2 manifest, about 47 rows a page, more than the old 32); a damaged page is a fault"
+
+    # Recovery files: what a KoshaDB process leaves when it stops before its checkpoint, read as KoshaDB's
+    # next start would (each expected answer below is what KoshaDB's own `recover` / `find` report).
+    # (a) KoshaDB's crash-sim: insert 201 committed, insert 202 not, a torn tail. Key 201 is already in the
+    #     table, so it then has two rows: both are counted, and its row route has no single answer (502).
+    DB_CRASH="$TEST_DIR/kosha_crash"; mkdir -p "$DB_CRASH"; cp "$DB_SEED"/* "$DB_CRASH"/
+    YANTRA_STEPS=40000000000 YANTRA_FILES="$DB_CRASH" sassembly-run "$KOSHA_ELF" crash-sim > "$TEST_DIR/kosha_more.out" 2>&1 \
+        || { echo "FAIL: KoshaDB 'crash-sim' failed" >&2; tail -5 "$TEST_DIR/kosha_more.out" >&2; exit 1; }
+    CRASH=$(kosha_ask "$DB_CRASH" 18305 /api/db/status '/api/db/row?id=202' '/api/db/row?id=201' '/api/db/row?id=500')
+    expect_codes "$CRASH" "200 200 502 200" "a KoshaDB directory left by crash-sim"
+    grep -a -q '{"rows":3004,"sum":97654553,"crc":1}' <<< "$CRASH"
+    grep -a -q '{"id":202,"val1":11485,"val2":5}' <<< "$CRASH"
+    grep -a -q '{"id":500,"val1":7,"val2":3}' <<< "$CRASH"
+    # (b) a log with an update, a delete and an insert committed, an update never committed, an insert aborted
+    DB_WAL="$TEST_DIR/kosha_wal"; mkdir -p "$DB_WAL"; cp "$DB_SEED"/* "$DB_WAL"/
+    python3 -I tests/kosha_files.py wal "$DB_WAL"
+    WAL=$(kosha_ask "$DB_WAL" 18306 /api/db/status '/api/db/row?id=102' '/api/db/row?id=5000' '/api/db/row?id=103' '/api/db/row?id=101' '/api/db/row?id=5001')
+    expect_codes "$WAL" "200 200 200 200 404 404" "a KoshaDB write-ahead log with records after the checkpoint"
+    grep -a -q '{"rows":3003,"sum":97532329,"crc":1}' <<< "$WAL"
+    grep -a -q '{"id":102,"val1":777,"val2":1}' <<< "$WAL"
+    grep -a -q '{"id":5000,"val1":1000,"val2":4}' <<< "$WAL"
+    grep -a -q '{"id":103,"val1":24000,"val2":2}' <<< "$WAL"
+    # the same log with one bit flipped in a whole record: a fault
+    python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[60] ^= 1; open(sys.argv[1], "wb").write(b)' "$DB_WAL/कोषअग्रलेखः"
+    WALBAD=$(kosha_ask "$DB_WAL" 18307 /api/db/status)
+    expect_codes "$WALBAD" "502" "a KoshaDB write-ahead log with a damaged record"
+    # (c) a commit that reached its journal but not its files: the journal's images are read instead
+    DB_NEW="$TEST_DIR/kosha_new"; mkdir -p "$DB_NEW"; cp "$DB_SEED"/* "$DB_NEW"/
+    for args in "update 3103 42" "bench 10"; do
+        # shellcheck disable=SC2086
+        YANTRA_STEPS=40000000000 YANTRA_FILES="$DB_NEW" sassembly-run "$KOSHA_ELF" $args > "$TEST_DIR/kosha_more.out" 2>&1 \
+            || { echo "FAIL: KoshaDB '$args' failed" >&2; tail -5 "$TEST_DIR/kosha_more.out" >&2; exit 1; }
+    done
+    DB_JN="$TEST_DIR/kosha_journal"; mkdir -p "$DB_JN"; cp "$DB_SEED"/* "$DB_JN"/
+    python3 -I tests/kosha_files.py journal "$DB_JN" "$DB_NEW" > /dev/null
+    JN=$(kosha_ask "$DB_JN" 18308 /api/db/status '/api/db/row?id=3103')
+    expect_codes "$JN" "200 200" "a KoshaDB commit journal not yet written out"
+    grep -a -q '{"rows":3013,"sum":97601420,"crc":1}' <<< "$JN"
+    grep -a -q '{"id":3103,"val1":42,"val2":1}' <<< "$JN"
+    # the same journal cut short by one octet: KoshaDB drops it, and the files are read as they are
+    python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); open(sys.argv[1], "wb").write(b[:-1])' "$DB_JN/कोषदैनिकी"
+    JNCUT=$(kosha_ask "$DB_JN" 18309 /api/db/status '/api/db/row?id=3103')
+    expect_codes "$JNCUT" "200 200" "a KoshaDB commit journal cut short"
+    grep -a -q '{"rows":3003,"sum":97555553,"crc":1}' <<< "$JNCUT"
+    grep -a -q '{"id":3103,"val1":55000,"val2":1}' <<< "$JNCUT"
+    echo "✓ KoshaDB recovery files verified: write-ahead log replayed (crash-sim, committed / uncommitted / aborted records), a pending commit journal read, a journal cut short dropped, a damaged log record a fault"
 else
     KOSHA_SKIPPED=1
     if [ "${PRAVAHA_REQUIRE_KOSHA:-0}" = "1" ]; then
