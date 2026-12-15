@@ -17,12 +17,16 @@ All notable changes to **Pravaha** are documented in this file.
 - **`make serve`, `make replay`, `make app` and `make test` run natively** through `sassembly-run`, with no emulator. `NATIVE=0` (`PRAVAHA_ENGINE=emu` for `tests/run_tests.sh`) runs under `yantra-run` as before. A `sassembly-run` older than `v1.2.2` lacks the socket flags; the suite now says so and stops instead of failing later.
 
 ### Changed: fewer instructions per request
-- **The recorded 5,000-request session now takes 178,933,898 instructions instead of 382,940,341 (−53%)**, and the octets it sends are the same. Under the emulator it replays in 1.36–1.42 s instead of 1.92–1.94 s, and 5,000 keep-alive requests take 2.44–2.46 s instead of 3.03–3.11 s. Native times did not change (replay 2.24–2.29 s, keep-alive 3.68–3.94 s), so native time is not spent on Pravaha's own instructions.
+- **The recorded 5,000-request session now takes 153,145,742 instructions instead of 382,940,341 (−60%)**, and the octets it sends are the same. Under the emulator it replays in 1.34–1.35 s instead of 1.92–1.94 s, and 5,000 keep-alive requests take 2.44–2.46 s instead of 3.03–3.11 s. Native times did not change (replay 2.24–2.29 s, keep-alive 3.68–3.94 s), so native time is not spent on Pravaha's own instructions.
 - **Request headers** are indexed once per request (start of each line and its `:`), and a lookup compares lengths first and stops at the first octet that differs.
 - **The read loop** takes every octet already waiting, up to the header limit, before checking for a complete request. A close seen in that loop takes effect only after the octets read before it are handled.
 - **The search for the end of the headers** moves 4 octets ahead when the octet 3 ahead is neither CR nor LF.
 - **Declared names** are found through 64 hash chains, with the first declaration still winning.
 - **Route parameters** are cleared only after a route has written them. **Constant words** go straight to the socket.
+- **Absent headers** cost almost nothing: the header index records which name lengths occur, so a lookup for a length that does not occur returns at once, and a name is packed for comparison only when some header has its length.
+- **Route choice** skips a route without parameters whose length differs from the path's, and clears the allowed-methods table only when something wrote to it.
+- **Declared names** are hashed on their length and at most eight of their octets; every octet is still compared before a name matches.
+- **Socket writes** count the octets sent in a local and add them once per word.
 
 ### Changed: Sassembly v1.2.2
 - **Built and tested with Sassembly `v1.2.2`.** Its `sassembly-run` takes `--listen`, `--record-events` and `--events`, so the native route (`NATIVE=1`, `PRAVAHA_NATIVE_RUN`) needs no wrapper of one's own; the full suite passes natively with the released package alone, and under the emulator.
