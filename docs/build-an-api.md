@@ -14,7 +14,8 @@ An application is one `.t1` module that imports the framework, `प्रवा�
 6. [Cookies, signed cookies and sessions](#6-cookies-signed-cookies-and-sessions)
 7. [Long bodies and uploads](#7-long-bodies-and-uploads)
 8. [Responses](#8-responses)
-9. [What the framework does for you, and its limits](#9-what-the-framework-does-for-you-and-its-limits)
+9. [WebSockets](#9-websockets)
+10. [What the framework does for you, and its limits](#10-what-the-framework-does-for-you-and-its-limits)
 
 ## 1. The shape of an application
 
@@ -433,7 +434,49 @@ A multipart field or file is read between its boundaries as sent; a field name i
 
 **Send.** `प्रेषणम्`.
 
-## 9. What the framework does for you, and its limits
+## 9. WebSockets
+
+A WebSocket (RFC 6455) is a connection that starts as an HTTP request and then carries messages in both directions. The framework reads and writes the frames. The application sees whole messages.
+
+**Accepting a WebSocket.** Register a `GET` route as usual. When the request arrives, call `वार्तास्वीकारः`. It returns `१` when the request is an opening handshake: `GET` over HTTP/1.1 with `Upgrade: websocket`, `Connection: Upgrade`, `Sec-WebSocket-Version: 13` and a `Sec-WebSocket-Key` of 16 octets in base64. The framework then answers `101 Switching Protocols` with the `Sec-WebSocket-Accept` value, and the request needs no `प्रेषणम्`. It returns `०` when the request is not a handshake, and nothing has been sent. Answer such a request as any other. `वार्तानिषेधः` sets `426 Upgrade Required` with the headers RFC 6455 asks for.
+
+```
+॰ GET /सेवा/वार्ता: a WebSocket; any other request to it gets 426
+यदि मार्गः समम् २३ आदि
+    यदि प्रवाहसेवाॱवार्तास्वीकारः समम् ० आदि
+        अ भवति प्रवाहसेवाॱवार्तानिषेधः ।
+        अ भवति प्रवाहसेवाॱप्रेषणम् ।
+    इति
+इति
+```
+
+**Reading a message.** After the handshake, `प्रतीक्षा` returns `६` each time a whole message has arrived on the connection. A message sent in fragments is joined first. The message is read with the body readers: `देहदैर्घ्यम्`, `देहवर्णः` and the JSON readers. `वार्ताप्रकारः` is `१` for text and `२` for binary. A text message that is not valid UTF-8 is never handed over.
+
+**Sending a message.** Write the answer with the ordinary writers, then call `वार्ताप्रेषणम्` with `१` (text) or `२` (binary). It sends what was written as one message. The application may send any number of messages for one message received, or none.
+
+```
+यदि घटना समम् ६ आदि
+    ॰ send back what came, text or binary
+    चरः क ॱॱ न६४ भवति ० ।
+    यावत् क न्यूनम् प्रवाहसेवाॱदेहदैर्घ्यम् आदि
+        अ भवति प्रवाहसेवाॱवर्णलेखः आरभ्य प्रवाहसेवाॱदेहवर्णः क समाप्तम् ।
+        क भवति क योगः १ ।
+    इति
+    अ भवति प्रवाहसेवाॱवार्ताप्रेषणम् प्रवाहसेवाॱवार्ताप्रकारः ।
+इति
+```
+
+**Closing.** `वार्तासमापनम्` code closes the WebSocket from the server's side; use `१०००` for a normal close. Messages that arrive after it are not handed over. When the client closes, the framework sends the close back with the same code, and `वार्तासमापनसङ्केतः` holds the code the client sent. The connection then ends, and `प्रतीक्षा` reports it as any other (`०`, or `५` with notices on).
+
+**What the framework does by itself.** It answers each ping with a pong, and checks each frame. A frame that breaks RFC 6455 closes the connection with code `1002`: a frame from the client that is not masked, a reserved bit set, an unknown opcode, a continuation with no message to continue, a new message before the last one ended, a control frame that is fragmented or longer than 125 octets, or a close with a bad code. Text that is not UTF-8 closes it with `1007`. A message longer than `देहसीमा` closes it with `1009`. `वार्तागणः` counts the messages handed over, and `वार्तासक्रिया` is `१` while the connection being served is an open WebSocket.
+
+**Many connections.** Each connection keeps its own WebSocket state, so a WebSocket and ordinary requests can be served side by side. The application answers only on the connection whose message it holds. There is no call to send to other connections, so a broadcast cannot be written yet.
+
+**Limits.** There are no extensions (no `permessage-deflate`) and no subprotocols: a `Sec-WebSocket-Protocol` or `Sec-WebSocket-Extensions` header is ignored, and none is sent back. A message is at most `देहसीमा` octets. A message the server sends is not fragmented.
+
+The built-in server's `/api/ws` (`/सेवा/वार्ता`) is a complete example. It answers a JSON text `{"n":10}` with `{"n":10,"fib":55}`, closes on the text `bye`, and sends anything else back as it came.
+
+## 10. What the framework does for you, and its limits
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method (with an `Allow` header), `204` with `Allow` for `OPTIONS` on a known path and for `OPTIONS *` (every method some route has), `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over `देहसीमा` octets (65,536 unless changed; unless its route takes the body in pieces), `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
@@ -444,7 +487,7 @@ Limits to know:
 - A file can be longer than 65,536 octets: the response buffer grows to fit it, up to `पत्रसीमा`. The runtime still reads a file whole, with no offset, so a file costs its length in memory; a `Range` is cut from the whole file.
 - A form, JSON body or cookie is read in place from the request, so each lookup scans it again; that is cheap at these sizes.
 - Sassembly has no fractions, so a number is read as a whole number or scaled by a power of ten that you choose.
-- Status lines carry the standard phrase for 35 codes; any other code is sent as `OK` or `Error`.
+- Status lines carry the standard phrase for 36 codes; any other code is sent as `OK` or `Error`.
 - Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
 
 The full text of these limits, with the gzip figures, is in the [full reference](reference.md#write-your-own-application).

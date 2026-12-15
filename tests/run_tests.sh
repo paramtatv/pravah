@@ -1055,6 +1055,104 @@ expect_codes "$NS_RESP" "503 503 200" "sessions without a start number"
 [ "$(printf '%s\n' "$NS_RESP" | grep -a -c 'Set-Cookie\|Vary: Origin\|Access-Control')" = "0" ]
 echo "✓ Redirects, other origins and OPTIONS * verified (14 reqs): 301 to a route in the script that was asked; origins listed in a file named back (in any letter case), an unlisted one never; a route's own preflight answer with its methods and its request headers; a header the page may read; a route closed to other origins; protective headers and an access-log line for each response; OPTIONS * with every method; GET * refused; no sessions when the start number cannot be kept; identical replay"
 
+# 17. WebSocket (RFC 6455) on the built-in server, /api/ws. SHA-1 first: the handshake's accept value
+#     is the base64 of a SHA-1. FIPS 180-4 vectors, one of two blocks, and the RFC 6455 sample key.
+sha1_is() { [ "$(sassembly-run build/pravaha_t1.elf sha1 "$1" 2>/dev/null)" = "$2" ] || { echo "sha1 '$1': got $(sassembly-run build/pravaha_t1.elf sha1 "$1" 2>/dev/null)"; exit 1; }; }
+sha1_is abc 'a9993e364706816aba3e25717850c26c9cd0d89d qZk+NkcGgWq6PiVxeFDCbJzQ2J0='
+sha1_is '' 'da39a3ee5e6b4b0d3255bfef95601890afd80709 2jmj7l5rSw0yVb/vlWAYkK/YBwk='
+sha1_is abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq '84983e441c3bd26ebaae4aa1f95129e5e54670f1 hJg+RBw70m66rkqh+VEp5eVGcPE='
+sha1_is 'dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11' 'b37a4f2cc0624f1690f64606cf385945b2bec4ea s3pPLMBiTxaQ9kYGzzhZRbK+xOo='
+ws_live() {  # ws_live <port> <tag> <step>...: serve the built-in server, talk WebSocket (tests/ws_client.py), wait for it to end
+    live "" "$TEST_DIR/$2.log" "$1" build/pravaha_tcp.elf > "$TEST_DIR/$2.out" 2> "$TEST_DIR/$2.err" &
+    local pid=$!
+    wait_listen "$TEST_DIR/$2.err"
+    python3 tests/ws_client.py "$1" "${@:3}"
+    wait "$pid"
+}
+# messages: text in Devanagari, binary, JSON in both scripts of key, a message in three fragments with a
+# ping between them, a ping, a 300-octet message (16-bit length), one of 65,536 (64-bit length, the
+# longest देहसीमा allows), then the close handshake
+WS1=$(ws_live 18331 ws1 hs text=नमस्ते bin=00ff10 'text={"n":10}' 'text={"सङ्ख्या":20}' frag=ab,cd,ef ping=hi big=300 big=65536 close=1000)
+WS1_WANT='HTTP/1.1 101 Switching Protocols s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+text नमस्ते
+binary 00ff10
+text {"n":10,"fib":55}
+text {"n":20,"fib":6765}
+pong mid
+text abcdef
+pong hi
+text 300 octets aaa...
+text 65536 octets aaa...
+close 1000'
+[ "$WS1" = "$WS1_WANT" ] || { echo "WebSocket messages: got"; echo "$WS1"; exit 1; }
+grep -a -q -x 'प्रवाहजालम् 1 | मार्गः 23 | स्थितिः 101' "$TEST_DIR/ws1.out"
+WS1_REPLAY=$(replay "" "$TEST_DIR/ws1.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/ws1.err" "$WS1_REPLAY"
+# a request without a key is refused 426 with the headers RFC 6455 asks for; the server closes the
+# WebSocket itself on "bye", and what arrives after its close is not answered
+ws_live 18332 ws2 get > "$TEST_DIR/ws2.txt"
+grep -a -q -x 'HTTP/1.1 426 Upgrade Required' "$TEST_DIR/ws2.txt"
+grep -a -q -x '{"error":426}' "$TEST_DIR/ws2.txt"
+WS3=$(ws_live 18333 ws3 hs text=bye text=after close=1000)
+[ "$WS3" = $'HTTP/1.1 101 Switching Protocols s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\nclose 1000' ] || { echo "server close: got $WS3"; exit 1; }
+# each protocol fault closes with its code (RFC 6455, 7.4.1): an unmasked frame, RSV1 set, opcode 3, a
+# continuation with nothing begun, a fragmented ping, a 126-octet ping, a close of one octet, close
+# code 999 -> 1002; text that is not UTF-8 -> 1007; a message longer than देहसीमा -> 1009.
+# A close with no code is answered with none.
+WSF=0
+ws_fault() {  # ws_fault <port> <want> <step>...: each run its own files, so wait_listen sees only its own server
+    WSF=$((WSF + 1))
+    local got; got=$(ws_live "$1" "wsf$WSF" hs "${@:3}" | tail -1)
+    [ "$got" = "$2" ] || { echo "WebSocket fault ${*:3}: want '$2', got '$got'"; exit 1; }
+}
+ws_fault 18334 'close 1002' raw=8105414243444546
+ws_fault 18334 'close 1002' raw=c185373a213d7f9f4d5158
+ws_fault 18334 'close 1002' raw=8385373a213d7f9f4d5158
+ws_fault 18334 'close 1002' raw=8085373a213d7f9f4d5158
+ws_fault 18334 'close 1002' raw=098037fa213d
+ws_fault 18334 'close 1002' raw=89fe007e37fa213d
+ws_fault 18334 'close 1002' raw=888137fa213d00
+ws_fault 18334 'close 1002' close=999
+ws_fault 18334 'close 1007' raw=818237fa213df745
+ws_fault 18334 'close 1009' big=65537
+ws_fault 18334 'close' close
+# offline, many connections (bahu): two WebSockets and a plain connection interleaved; a handshake and a
+# fragmented message arrive in pieces; a Devanagari path answers with Devanagari keys
+fr() { FR=$(python3 tests/ws_client.py --frames "$@"; printf x); FR=${FR%x}; }
+fr hs; HS=$FR; fr hs=/सेवा/वार्ता; HSD=$FR; fr text=one; T1=$FR; fr 'text={"n":12}'; J=$FR; fr bin=c0ffee; B=$FR; fr close=1000; C=$FR
+fr frag=abc,x; FG=$FR   # first fragment, a ping, the last fragment: frames of 9, 9 and 7 octets; the ping is answered at once
+WSM=$(YANTRA_STEPS=400000000 sassembly-run build/pravaha_t1.elf bahu \
+    "1:$HS" "2:GET /health HTTP/1.1${CR}${CR}" "1:$T1" "3:${HSD:0:40}" "1:${FG:0:18}" "3:${HSD:40}$B" \
+    "2:GET /api/fib?n=5 HTTP/1.1${CR}${CR}" "1:${FG:18}" "3:$J$C" "1:$C" "2:" 2>/dev/null | python3 -c '
+import sys
+d = sys.stdin.buffer.read().replace(b"\r", b"").decode("utf-8", "surrogateescape")
+print("".join(c if c == "\n" or " " <= c < "\x7f" or "ऀ" <= c < "ঀ" else "\\x%02x" % (ord(c) & 255) for c in d), end="")' \
+    | grep -a -v '^Content-\|^Connection: keep\|^Upgrade\|^Connection: Upgrade\|^$')
+WSM_WANT='#1
+HTTP/1.1 101 Switching Protocols
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+#2
+HTTP/1.1 200 OK
+{"status":"ok"}
+#1
+\x81\x03one\x8a\x03mid
+#3
+HTTP/1.1 101 Switching Protocols
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+\x82\x03\xc0\xff\xee
+#2
+HTTP/1.1 200 OK
+{"n":5,"fib":5}
+#1
+\x81\x04abcx
+#3
+\x81;{"सङ्ख्या":12,"फिबोनाची":144}\x88\x02\x03\xe8
+#1
+\x88\x02\x03\xe8
+बहुसम्पर्कः | सेविताः 4 | अस्वीकृताः 0'
+[ "$WSM" = "$WSM_WANT" ] || { echo "WebSocket on many connections: got"; echo "$WSM"; exit 1; }
+echo "✓ WebSocket verified: SHA-1 (FIPS 180-4 vectors) and the RFC 6455 handshake key; text, binary, JSON, fragments with a ping between, pings, 16- and 64-bit lengths, the close handshake from either side; a refused upgrade (426); each protocol fault closed with its code (1002, 1007, 1009); two WebSockets and a plain connection interleaved offline; exact replay"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"

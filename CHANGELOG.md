@@ -8,6 +8,16 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: WebSockets (RFC 6455)
+- **A route can accept a WebSocket.** `वार्तास्वीकारः` checks the opening handshake and answers `101` with `Sec-WebSocket-Accept`. A request that is not a handshake can be refused with `वार्तानिषेधः` (`426 Upgrade Required`).
+- **Messages reach the application whole.** `प्रतीक्षा` returns `६` when a message has arrived, with fragments joined. The message is read with the body readers, and `वार्ताप्रकारः` says text or binary. `वार्ताप्रेषणम्` sends what the application wrote as one message. `वार्तासमापनम्` closes from the server's side.
+- **The framework handles the protocol.** It answers pings, echoes a close, and closes with `1002` on a frame that breaks RFC 6455, `1007` on text that is not UTF-8 and `1009` on a message over `देहसीमा`. Each connection keeps its own WebSocket state, so WebSockets and ordinary requests are served side by side.
+- **New module `एकसारः` (`src/sha1.t1`):** SHA-1 and base64, for the handshake. The CLI has `sha1 <text>`.
+- **The built-in server has `/api/ws` (`/सेवा/वार्ता`).** It answers `{"n":N}` with the Fibonacci number, closes on `bye`, and sends anything else back.
+- **Not included:** extensions such as `permessage-deflate`, subprotocols, and sending to connections other than the one being served.
+- **Plain HTTP costs almost the same.** The recorded 5,000-request session sends the same octets (SHA-256 unchanged) in 153.4M instructions, against 153.1M before.
+- Test section 17 covers SHA-1, the handshake, messages, fragments, ping and close, each protocol error, three connections offline and exact replay.
+
 ### Added: a guide for Node.js and Express developers
 - **`docs/coming-from-express.md`** shows one application written in Express and in Pravaha, maps each Express call and common package to its Pravaha call, explains where middleware goes, and lists what Express has that Pravaha does not yet.
 
