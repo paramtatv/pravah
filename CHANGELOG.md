@@ -8,6 +8,9 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: text escaped for HTML
+- **`निरापदपाठलेखः` and `निरापदखण्डलेखः`** write text into an HTML response with `&`, `<`, `>`, `"` and `'` as entities, so that text from a request cannot add markup. The example's `/नमस्ते` uses it when it answers HTML with `?नाम=`, and the content-negotiation test sends `<b>"a&b'</b> राम` and checks the escaped page.
+
 ### Changed: the KoshaDB bridge reads what KoshaDB's recovery would
 - **The bridge replays KoshaDB's write-ahead log (`कोषअग्रलेखः`).** A KoshaDB process that stops before its checkpoint leaves its committed changes only in the log, and KoshaDB replays them at its next start. The bridge now does the same in memory: committed inserts, updates and deletes after the last checkpoint are applied. Uncommitted and aborted records are not applied, and a torn tail is dropped. It used to show the directory as of the last checkpoint.
 - **The bridge reads a pending commit journal (`कोषदैनिकी`).** KoshaDB writes a commit's images into the journal first and then into the files. If a process stops in between, its next start writes the journal out again. The bridge now reads the manifest and pages from a whole journal instead of from their files. A journal that is not whole is ignored, as KoshaDB drops it.

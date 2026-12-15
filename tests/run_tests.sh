@@ -428,14 +428,16 @@ NEG_RESP=$(curl -si "$NG/namaste" \
     --next -si -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' "$NG/नमस्ते" \
     --next -si -H 'Accept: text/plain' "$NG/namaste" \
     --next -si -H 'Accept: image/png' "$NG/namaste" \
+    --next -si -H 'Accept: text/html' "$NG/namaste?naama=%3Cb%3E%22a%26b%27%3C%2Fb%3E%20%E0%A4%B0%E0%A4%BE%E0%A4%AE" \
     --next -si -H 'Accept: TEXT/*;q=0.5, application/json;q=0' -H 'Connection: close' "$NG/namaste" | tr -d '\r')
 wait "$APP_PID"
-expect_codes "$NEG_RESP" "200 200 200 406 200" "content negotiation"
+expect_codes "$NEG_RESP" "200 200 200 406 200 200" "content negotiation"
 grep -a -q '^{"sandeshah":"नमस्ते विश्व"}' <<< "$NEG_RESP"
 grep -a -q '<p>नमस्ते विश्व</p>' <<< "$NEG_RESP"
 grep -a -q '{"doshah":406}' <<< "$NEG_RESP"
 [ "$(grep -a -c '^Content-Type: text/plain' <<< "$NEG_RESP")" = "2" ]
-[ "$(grep -a -c '^Vary: Accept$' <<< "$NEG_RESP")" = "5" ]
+[ "$(grep -a -c '^Vary: Accept$' <<< "$NEG_RESP")" = "6" ]
+grep -a -q '<p>&lt;b&gt;&quot;a&amp;b&#39;&lt;/b&gt; राम</p>' <<< "$NEG_RESP"   # request text escaped for HTML
 NEG_REPLAY=$(replay "" "$TEST_DIR/neg.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/neg.err" "$NEG_REPLAY"
 BIG_RESP=$(raw_session 18307 big $'POST /gananaa/yogah HTTP/1.1\r\nHost: x\r\nContent-Length: 1048577\r\n\r\n')   # the example's देहसीमा is 1 MiB
@@ -445,7 +447,7 @@ expect_codes "$CHUNK_RESP" "501" "a transfer coding other than chunked"
 LONG_HDR=$(printf 'a%.0s' $(seq 1 9000))
 HDR_RESP=$(raw_session 18309 hdr "GET /namaste HTTP/1.1"$'\r\n'"X-Long: ${LONG_HDR}"$'\r\n\r\n')
 expect_codes "$HDR_RESP" "431" "header block over the limit"
-echo "✓ Framework framing verified: content negotiation by Accept (JSON, text, HTML, 406), pipelining (also after a body refused as not JSON), HTTP/1.0 close, 413 body limit, 501 unknown transfer coding, 431 header limit"
+echo "✓ Framework framing verified: content negotiation by Accept (JSON, text, HTML, 406), request text escaped for HTML, pipelining (also after a body refused as not JSON), HTTP/1.0 close, 413 body limit, 501 unknown transfer coding, 431 header limit"
 
 # 7c. Path parameters (in either script, with values in either script), chunked request bodies, Expect: 100-continue
 P='http://127.0.0.1:18312'

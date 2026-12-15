@@ -357,6 +357,18 @@ A multipart field or file is read between its boundaries as sent; a field name i
 
 **Raw output.** `वर्णलेखः`, `पाठलेखः`, `अङ्कलेखः`, `शब्दलेखः` (packed ASCII); set `पाठप्रकारः` for the Content-Type: `०` JSON, `१` text, `२` HTML, `३` CSS, `४` JavaScript, `५` SVG, `६` PNG, `७` JPEG, `८` GIF, `९` icon, `१०` octet-stream, `११` WebAssembly.
 
+**Text in an HTML page.** `निरापदपाठलेखः` text and `निरापदखण्डलेखः` buffer, start, end write text with `&`, `<`, `>`, `"` and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&#39;`. Use them for anything that came with the request (a query value, a form field, a cookie) when `पाठप्रकारः` is `२`, so that the text cannot open a tag, end an attribute or start an entity. `पाठलेखः` writes text as it is. Inside a `<script>` or `<style>` element, or in a URL, this escaping is not enough; do not put request text there.
+
+```
+॰ /नमस्ते?नाम=... as HTML: the name is the client's text
+यदि प्रवाहसेवाॱप्रश्नान्वेषणम् उक्तम् नाम इति अधिकम् ० आदि
+    चरः हनादै ॱॱ न६४ भवति प्रवाहसेवाॱप्रश्नपाठः आरभ्य उक्तम् नाम इति ऽ पाठपात्रम् समाप्तम् ।
+    अ भवति प्रवाहसेवाॱशब्दलेखः ४०९१९६४ ।    ॰ "<p>"
+    अ भवति प्रवाहसेवाॱनिरापदखण्डलेखः आरभ्य पाठपात्रम् ऽ ० ऽ हनादै समाप्तम् ।
+    अ भवति प्रवाहसेवाॱशब्दलेखः १०४७५३९५१६ ।    ॰ "</p>"
+इति
+```
+
 **Status and headers.** Assign `स्थितिः` (default `200`). Response headers: `उत्तरशीर्षारम्भः` name, then `उत्तरशीर्षवर्णः` / `उत्तरशीर्षाङ्कः` / `उत्तरशीर्षखण्डः` for the value, then `उत्तरशीर्षान्तः`. Octets outside 32..126 are dropped from a value.
 
 ```
