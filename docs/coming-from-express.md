@@ -89,6 +89,11 @@ Two differences show here:
 | `/users/:id` | a digit segment: `उक्तम् जनः १ इति`; read it with `मार्गाङ्गाङ्कः`, `मार्गाङ्गमानम्` |
 | `/files/*` | `०` as the last segment: `उक्तम् पत्राणि ० इति` |
 | `res.redirect(301, url)` | `पुनर्निर्देशनम्` route name, `३०१` |
+| `express.Router()` mounted with `app.use('/admin', router)` | `मार्गसमूहः` number, path, the group's routes, `मार्गसमूहान्तः`; `प्राप्तसमूहः` and `समूहान्तर्गतम्` tell the loop which group matched, for checks on the whole group |
+| `vhost('api.example.com', app)` | `आतिथेयशब्दः` ..., `आतिथेयान्तः`, then the host's routes; `आतिथेयचयनम्` `०` goes back to routes for any host. `*.example.com` matches the names below it |
+| `app.set('trust proxy', 1)` | `प्रवाहसेवाॱअग्रेषणविश्वासः भवति १ ।` once, before the first request |
+| `req.ip` | `ग्राहकपता`[0 .. `ग्राहकपतादै`): the address the trusted proxy names (empty when none is trusted) |
+| `req.secure`, `req.protocol` | `सुरक्षितम्`: `१` when the client used `https` |
 
 ### The request
 
@@ -102,7 +107,7 @@ Two differences show here:
 | `multer` | `रूपपत्रम्`, `रूपपत्रारम्भः`, `रूपपत्रदैर्घ्यम्`; for a form of any length, `रूपस्रुतघटना` on a route named with `स्रुतदेहमार्गः` |
 | `req.cookies` (`cookie-parser`) | `स्मृतिचिह्नाङ्कः`, `स्मृतिचिह्नपाठः` |
 | `req.signedCookies` | `स्मृतिचिह्नमुद्रिताङ्कः`, `स्मृतिचिह्नमुद्रितपाठः`, after `मुद्राकुञ्जीस्थापनम्` |
-| `req.session` (`express-session`) | `सत्रारम्भः`, then `सत्राङ्कः`, `सत्रपाठः`, `सत्राङ्कस्थापनम्`, `सत्रपाठस्थापनम्`; `सत्रसमाप्तिः` ends it |
+| `req.session` (`express-session`) | `सत्रारम्भः`, then `सत्राङ्कः`, `सत्रपाठः`, `सत्राङ्कस्थापनम्`, `सत्रपाठस्थापनम्`; `सत्रसमाप्तिः` ends it. A file store (`session-file-store`): `सत्रसञ्चयपत्रम्` file name at the start |
 | `req.accepts([...])` | `प्रकारवरणम्` mask |
 | a stream of the body (`req.on('data')`) | `स्रुतदेहमार्गः` route number: `प्रतीक्षा` returns `२` for each piece |
 
@@ -135,6 +140,9 @@ Two differences show here:
 | `express-rate-limit` | the token bucket of the built-in server ([Security](security.md#1-the-three-रक्षकः-mechanisms)) |
 | `crypto.createHash('sha256')`, `createHmac` | `गूढलेखः` (`src/sha256.t1`) |
 | `ws` (`new WebSocketServer`, `ws.send`, `ws.close`) | `वार्तास्वीकारः` in a `GET` route; `प्रतीक्षा` returns `६` for each message; `वार्ताप्रेषणम्`, `वार्ताखण्डप्रेषणम्`, `वार्तासमापनम्`. `वार्तासंपीडनइष्टम्` `१` for `perMessageDeflate`; `वार्ताउपविधिः` for `handleProtocols` |
+| `jsonwebtoken` (`jwt.verify`, `jwt.sign`, HS256), `express-jwt` | `पत्रकुञ्जीस्थापनम्` key, then `धारकपत्रम्` checks `Authorization: Bearer` (`पत्रस्थितिः` says why one was refused); `पत्राङ्कः`, `पत्रपाठः` read the claims; `पत्रलेखारम्भः` / `पत्रलेखान्तः` issue a token. Only HS256: `alg: none` and every other algorithm are refused |
+| `express-basic-auth` | `मूलप्रमाणम्`, then `मूलसमम्` (the password is compared in constant time); `प्रमाणप्रश्नः` `२` answers `401` with `WWW-Authenticate: Basic` |
+| `http2.createServer` | nothing: a socket connection that starts with the HTTP/2 preface or asks for `Upgrade: h2c` speaks HTTP/2, with the same routes |
 | broadcasting with `wss.clients.forEach` | `वार्ताप्रसारणम्`; `वार्तासमूहप्रसारणम्` for a room kept in a connection word. Offline it reaches many connections; the built-in server has one client per run until the runtime gives it more |
 
 ## 4. Middleware
@@ -177,7 +185,8 @@ Most of these depend on the Sassembly runtime, not on the framework. [What Prava
 - **Timers and dates.** There is no clock, so there is no `setTimeout`, no `Date` header, no `Last-Modified`, and sessions and signed cookies do not expire by time.
 - **Random numbers.** There is no random source, so session cookies are unguessable only because they are signed.
 - **Outbound connections.** There is no outbound TCP, so an application cannot call another service. KoshaDB is read from its files through the [KoshaDB bridge](koshadb-bridge.md).
-- **TLS and HTTP/2.**
+- **TLS.** Pravaha has no TLS of its own, so HTTP/2 is spoken in the clear (h2c), which browsers do not use. [Deploying](deploy.md) puts Caddy in front for TLS, HTTP/2 and HTTP/3 to browsers.
+- **Server timeouts** (`server.headersTimeout`, `keepAliveTimeout`). With no clock, the framework counts instead: `शीर्षखण्डसीमा` closes a connection whose headers arrive in too many pieces, and `सम्पर्कनिवेदनसीमा` limits the requests on one connection.
 - **Templates.** There is no template engine. Write HTML with `शब्दलेखः` and `पाठलेखः`, and request text with `निरापदपाठलेखः`.
 - **Packages.** There is no package manager. An application is one module that imports the framework.
 

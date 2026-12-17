@@ -823,6 +823,8 @@ echo "✓ Many connections verified offline: requests arriving in pieces on five
 # 12. Sessions, uploads taken in pieces, a file name sent as filename*= (examples/namaste.t1)
 export YANTRA_STEPS=1000000000
 Z='http://127.0.0.1:18322'
+Z2='http://127.0.0.1:18338'
+Z3='http://127.0.0.1:18339'
 # sessions need a start number, and that needs a file root the counter can be kept in
 SROOT="$TEST_DIR/sroot"; mkdir -p "$SROOT"
 live "$SROOT" "$TEST_DIR/sess.log" 18322 build/namaste.elf > "$TEST_DIR/sess.out" 2> "$TEST_DIR/sess.err" &
@@ -880,10 +882,36 @@ has '{"shiirshakam":"latin","patranaama":"café.txt","prakaarah":"","dairghyam":
 has '{"doshah":413}'                                                # the application refused the rest of an upload
 awk '/^HTTP\/1\.1 /{b=""} {b=b $0 "\n"} END{printf "%s", b}' <<< "$SESS_RESP" | grep -a -c '^Connection: close' | grep -q '^1$'   # in the last response
 [ "$(cat "$SROOT/सत्रयुगम्")" = "1" ]
-rm -f "$SROOT/सत्रयुगम्"          # the replay must find the counter as the first run did: absent
+[ "$(head -c 8 "$SROOT/सत्राणि")" = "PRVSATR1" ]   # the sessions, written as they changed
+cp "$SROOT/सत्राणि" "$TEST_DIR/satraani.saved"
+rm -f "$SROOT/सत्रयुगम्" "$SROOT/सत्राणि"   # the replay must find the files as the first run did: absent
 SESS_REPLAY=$(replay "$SROOT" "$TEST_DIR/sess.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/sess.err" "$SESS_REPLAY"
-echo "✓ Sessions and uploads verified (18 reqs): a session found by its signed cookie alone, four cookies that must not open one (moved signature, unknown session, other start number, ended session), 200,000-octet uploads taken in pieces by Content-Length and chunked, an upload refused part-way (413, connection closed), filename*= decoded in UTF-8 and in ISO-8859-1; exact replay"
+cmp "$SROOT/सत्राणि" "$TEST_DIR/satraani.saved"   # the replay wrote the same sessions
+# a restart: the sessions written by the first run are read back with its start number, so its
+# cookies still open them, and new sessions go on from its serial numbers
+live "$SROOT" "$TEST_DIR/sess2.log" 18338 build/namaste.elf > "$TEST_DIR/sess2.out" 2> "$TEST_DIR/sess2.err" &
+APP_PID=$!; wait_listen "$TEST_DIR/sess2.err"
+C2=$(ck 1-2-1)
+SESS2=$(curl -si -H "Cookie: satrachihnam=1-2-1.$C2" "$Z2/smaranam" \
+    --next -si -H "Cookie: satrachihnam=1-6-0.$(ck 1-6-0)" "$Z2/smaranam" \
+    --next -si -H 'Connection: close' "$Z2/smaranam" | tr -d '\r')
+wait "$APP_PID"
+# both sessions of the first run are found, each on its second visit
+[ "$(grep -a -o -F '{"navam":false,"aagamanaani":2,"naama":"","satraani":5}' <<< "$SESS2" | wc -l | tr -d ' ')" = "2" ] || { echo "restart: the sessions of the first run were not kept"; echo "$SESS2"; exit 1; }
+grep -a -q -F "Set-Cookie: satrachihnam=1-7-5.$(ck 1-7-5); Path=/; HttpOnly; SameSite=Lax" <<< "$SESS2" || { echo "restart: the serial numbers did not go on"; echo "$SESS2"; exit 1; }
+grep -a -q -F '{"navam":true,"aagamanaani":1,"naama":"","satraani":6}' <<< "$SESS2"
+[ "$(cat "$SROOT/सत्रयुगम्")" = "1" ]   # the counter was not needed
+# a file that was altered is not read: the run starts afresh, with the next start number
+python3 -c 'import sys; p=sys.argv[1]; b=bytearray(open(p,"rb").read()); b[60]^=1; open(p,"wb").write(b)' "$SROOT/सत्राणि"
+live "$SROOT" "$TEST_DIR/sess3.log" 18339 build/namaste.elf > "$TEST_DIR/sess3.out" 2> "$TEST_DIR/sess3.err" &
+APP_PID=$!; wait_listen "$TEST_DIR/sess3.err"
+SESS3=$(curl -si -H 'Connection: close' -H "Cookie: satrachihnam=1-2-1.$C2" "$Z3/smaranam" | tr -d '\r')
+wait "$APP_PID"
+grep -a -q -F "Set-Cookie: satrachihnam=2-1-0.$(ck 2-1-0); Path=/; HttpOnly; SameSite=Lax" <<< "$SESS3" || { echo "an altered session file was read"; echo "$SESS3"; exit 1; }
+grep -a -q -F '{"navam":true,"aagamanaani":1,"naama":"","satraani":1}' <<< "$SESS3"
+[ "$(cat "$SROOT/सत्रयुगम्")" = "2" ]
+echo "✓ Sessions and uploads verified (18 reqs): a session found by its signed cookie alone, four cookies that must not open one (moved signature, unknown session, other start number, ended session), 200,000-octet uploads taken in pieces by Content-Length and chunked, an upload refused part-way (413, connection closed), filename*= decoded in UTF-8 and in ISO-8859-1; sessions kept in a file across a restart (cookies of the first run still open them, serial numbers go on) and an altered file refused; exact replay"
 
 # 13. Uploads in pieces on many connections at once (offline), and a 480,000-octet upload over the socket
 U="POST /api/upload HTTP/1.1${CR}"
@@ -955,11 +983,13 @@ has '{"kula_yogah":50}'      # POST adds
 MPS_REPLAY=$(replay "" "$TEST_DIR/mps.log" build/namaste.elf 2>&1)
 same_run "$TEST_DIR/mps.err" "$MPS_REPLAY"
 
-# 14b. The session start number comes from a counter in a file: a cookie from one run opens nothing in the next
+# 14b. Without a file of kept sessions, the session start number comes from a counter in a file: a cookie
+#     from one run then opens nothing in the next
 YUGA="$TEST_DIR/yuga"; mkdir -p "$YUGA"
 live "$YUGA" "$TEST_DIR/y1.log" 18325 build/namaste.elf > "$TEST_DIR/y1.out" 2> "$TEST_DIR/y1.err" &
 Y_PID=$!; wait_listen "$TEST_DIR/y1.err"
 Y1=$(curl -si -H 'Connection: close' 'http://127.0.0.1:18325/smaranam' | tr -d '\r'); wait "$Y_PID"
+rm "$YUGA/सत्राणि"   # with no sessions kept from before, the run starts afresh
 live "$YUGA" "$TEST_DIR/y2.log" 18326 build/namaste.elf > "$TEST_DIR/y2.out" 2> "$TEST_DIR/y2.err" &
 Y_PID=$!; wait_listen "$TEST_DIR/y2.err"
 Y2=$(curl -si -H "Cookie: satrachihnam=1-1-0.$(ck 1-1-0)" -H 'Connection: close' 'http://127.0.0.1:18326/smaranam' | tr -d '\r'); wait "$Y_PID"
@@ -1214,6 +1244,212 @@ HTTP/1.1 101 Switching Protocols
 बहुसम्पर्कः | सेविताः 3 | अस्वीकृताः 0 | उद्घाटिताः 3 | समापिताः 3 | तेषु निवेदनानि 3 | वार्तासमापनानि 1000 1006 1006'
 [ "$WSB" = "$WSB_WANT" ] || { echo "WebSocket broadcast offline: got"; echo "$WSB"; exit 1; }
 echo "✓ WebSocket verified: SHA-1 (FIPS 180-4 vectors) and the RFC 6455 handshake key; text, binary, JSON, fragments with a ping between, pings, 16- and 64-bit lengths, the close handshake from either side; a refused upgrade (426); each protocol fault closed with its code (1002, 1007, 1009); a subprotocol chosen; permessage-deflate agreed or declined, compressed messages inflated (whole and in fragments) and a long answer compressed, with its faults; a message sent in fragments; two WebSockets and a plain connection interleaved offline; a broadcast to all and to a room; close codes 1000 and 1006; exact replay"
+
+# 18. Limits that need no clock (offline). The built-in server allows a request header 16 pieces and a
+#     connection 1,000 requests: a header still not complete in its 17th piece is answered 408 and the
+#     connection closed; the 1,000th request is answered with Connection: close and the rest are not read.
+S=(); for c in G E T " " / h e a l t h " " H T T P /; do S+=("1:$c"); done    # 17 pieces, no end of header
+L1=$(many "${S[@]}" "2:GET /health HTTP/1.1${CR}${CR}")
+L1_WANT='#1 HTTP/1.1 408 Request Timeout {"error":408}
+#2 HTTP/1.1 200 OK {"status":"ok"} बहुसम्पर्कः | सेविताः 1 | अस्वीकृताः 0'
+[ "$L1" = "$L1_WANT" ] || { echo "slow header (408): got"; echo "$L1"; exit 1; }
+L2=$(many "${S[@]:0:16}" "1:/1.1${CR}${CR}")    # the 17th piece completes it: answered
+L2_WANT='#1 HTTP/1.1 200 OK {"status":"ok"} बहुसम्पर्कः | सेविताः 1 | अस्वीकृताः 0'
+[ "$L2" = "$L2_WANT" ] || { echo "header complete in its 17th piece: got"; echo "$L2"; exit 1; }
+R400=""; for i in $(seq 400); do R400+="GET /health HTTP/1.1${CR}${CR}"; done
+L3=$(YANTRA_STEPS=4000000000 sassembly-run build/pravaha_t1.elf bahu "1:$R400" "1:$R400" "1:$R400" 2>/dev/null | tr -d '\r')
+[ "$(grep -a -c '^Connection: keep-alive' <<< "$L3")" = 999 ] && [ "$(grep -a -c '^Connection: close' <<< "$L3")" = 1 ] \
+    && [ "$(grep -a -A3 '^Connection: close' <<< "$L3" | tail -1)" = 'बहुसम्पर्कः | सेविताः 1000 | अस्वीकृताः 0' ] \
+    || { echo "1,000 requests on one connection: got"; grep -a -c '^Connection: keep-alive' <<< "$L3"; tail -5 <<< "$L3"; exit 1; }
+echo "✓ Limits verified offline: a header in more pieces than allowed answered 408 and closed while another connection is served; 1,000 requests on one connection, the last with Connection: close"
+
+# 18b. Bearer tokens (JWT HS256) and Basic auth, a route group behind a guard, and virtual hosts, on the
+#      built-in server. Its token key is HMAC-SHA256(प्रवाहकुञ्जी, "pravaha-jwt"); POST /api/token takes
+#      Basic auth with the password in प्रवेशकूटम्. Tokens are made and checked here with Python.
+AUTH="$TEST_DIR/auth"; mkdir -p "$AUTH"
+printf '%s\n' "$SIGN_KEY" > "$AUTH/प्रवाहकुञ्जी"
+printf '%s\n' 'गुप्तम्-pass' > "$AUTH/प्रवेशकूटम्"
+jwt() {  # jwt <claims JSON> [header JSON] [key]: a token signed HS256 with the server's key (or with key)
+    python3 - "$SIGN_KEY" "$@" <<'PYEOF'
+import sys, json, hmac, hashlib, base64
+b = lambda x: base64.urlsafe_b64encode(x).rstrip(b'=').decode()
+fk, claims = sys.argv[1], sys.argv[2]
+head = sys.argv[3] if len(sys.argv) > 3 else '{"alg":"HS256","typ":"JWT"}'
+k = sys.argv[4].encode() if len(sys.argv) > 4 else hmac.new(fk.encode(), b"pravaha-jwt", hashlib.sha256).digest()
+t = b(head.encode()) + '.' + b(claims.encode())
+print(t + '.' + b(hmac.new(k, t.encode(), hashlib.sha256).digest()))
+PYEOF
+}
+GOOD=$(jwt '{"sub":"सीता","role":"reader"}')
+TAMP="${GOOD%%.*}.$(printf '%s' '{"sub":"x","role":"admin"}' | base64 | tr '+/' '-_' | tr -d '=').${GOOD##*.}"
+NONE="$(jwt '{"sub":"a"}' '{"alg":"none"}' | cut -d. -f1-2)."
+H512=$(jwt '{"sub":"a"}' '{"alg":"HS512","typ":"JWT"}')
+CRIT=$(jwt '{"sub":"a"}' '{"alg":"HS256","crit":["x"]}')
+EXPT=$(jwt '{"sub":"a","exp":4102444800}')
+WKEY=$(jwt '{"sub":"a"}' '{"alg":"HS256","typ":"JWT"}' 'another-key-another-key-another!')
+live "$AUTH" "$TEST_DIR/auth.log" 18340 build/pravaha_tcp.elf > "$TEST_DIR/auth.out" 2> "$TEST_DIR/auth.err" &
+PID18=$!
+wait_listen "$TEST_DIR/auth.err"
+B='http://127.0.0.1:18340'
+AU=$(curl -si "$B/api/admin/me" \
+    --next -si -H "Authorization: Bearer $GOOD" "$B/api/admin/me" \
+    --next -si -H "Authorization: bearer   $GOOD  " "$B/सेवा/प्रबन्धः/अहम्" \
+    --next -si -H "Authorization: Bearer $GOOD" "$B/api/admin" \
+    --next -si -H "Authorization: Bearer $TAMP" "$B/api/admin" \
+    --next -si -H "Authorization: Bearer $NONE" "$B/api/admin" \
+    --next -si -H "Authorization: Bearer $H512" "$B/api/admin" \
+    --next -si -H "Authorization: Bearer $CRIT" "$B/api/admin" \
+    --next -si -H "Authorization: Bearer $EXPT" "$B/api/admin" \
+    --next -si -H "Authorization: Bearer $WKEY" "$B/api/admin" \
+    --next -si -X POST -u 'प्रबन्धकः:wrong' "$B/api/token" \
+    --next -si -X POST "$B/api/token" \
+    --next -si -X POST -u 'प्रबन्धकः:गुप्तम्-pass' "$B/api/token" \
+    --next -si -H 'Host: STATUS.Pravaha.Test:8080' "$B/" \
+    --next -si -H 'Host: a.pravaha.test' "$B/" \
+    --next -si -H 'Host: deep.x.pravaha.test.' "$B/" \
+    --next -si -H 'Host: pravaha.test' "$B/" \
+    --next -si -H 'Host: .pravaha.test' "$B/" \
+    --next -si -H 'Connection: close' -H 'Host: [::1]:80' "$B/" | tr -d '\r')
+wait "$PID18"
+expect_codes "$AU" "401 200 200 200 401 401 401 401 401 401 401 401 200 200 200 200 200 200 200" "auth, groups and hosts"
+AUB=$(awk '{gsub(/HTTP\/1\.1 /, "\nHTTP/1.1 ")} 1' <<< "$AU" | grep -a -o '^{.*\|^WWW-Authenticate: .*' | sed 's/^{"token":"[^"]*"}/{"token":…}/' | paste -sd'|' -)
+BR='WWW-Authenticate: Bearer realm="pravaha"'; BAD="$BR"', error="invalid_token"|{"error":401}'
+BA='WWW-Authenticate: Basic realm="pravaha", charset="UTF-8"|{"error":401}'
+ROOT='{"runtime":"pravaha","ver":"0.6"}'
+AUB_WANT="$BR"'|{"error":401}|{"sub":"सीता","role":"reader"}|{"विषयः":"सीता","भूमिका":"reader"}|{"admin":true}|'"$BAD|$BAD|$BAD|$BAD|$BAD|$BAD|$BA|$BA"'|{"token":…}|{"host":"status"}|{"host":"subdomain"}|{"host":"subdomain"}|'"$ROOT|$ROOT|$ROOT"
+[ "$AUB" = "$AUB_WANT" ] || { echo "auth, groups and hosts: got"; echo "$AUB"; exit 1; }
+ISSUED=$(grep -a -o '"token":"[^"]*"' <<< "$AU" | cut -d'"' -f4)
+python3 - "$SIGN_KEY" "$ISSUED" <<'PYEOF'
+import sys, json, hmac, hashlib, base64
+d = lambda x: base64.urlsafe_b64decode(x + '=' * (-len(x) % 4))
+k = hmac.new(sys.argv[1].encode(), b"pravaha-jwt", hashlib.sha256).digest()
+h, p, s = sys.argv[2].split('.')
+assert hmac.compare_digest(d(s), hmac.new(k, (h + '.' + p).encode(), hashlib.sha256).digest()), "issued token: bad signature"
+assert json.loads(d(h)) == {"alg": "HS256", "typ": "JWT"}, d(h)
+assert json.loads(d(p)) == {"sub": "प्रबन्धकः", "role": "admin"}, d(p)
+PYEOF
+AU_REPLAY=$(replay "$AUTH" "$TEST_DIR/auth.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/auth.err" "$AU_REPLAY"
+echo "✓ Auth verified (19 reqs): a Bearer token read in either script and its claims answered; tampered, alg none, HS512, crit, exp without a clock and wrong-key tokens refused with invalid_token; Basic refused without the right password; a token issued and checked by Python; a route group behind its guard; virtual hosts by name, port, case, trailing dot and *.subdomain; exact replay"
+
+# 19. HTTP/2 (RFC 9113) on the built-in server, with HPACK (RFC 7541). tests/h2_client.py speaks it
+#     frame by frame; curl, when it has HTTP/2, is a real client (prior knowledge and Upgrade: h2c).
+H2ROOT="$TEST_DIR/h2root"; mkdir -p "$H2ROOT/public"
+head -c 150000 /dev/urandom > "$H2ROOT/public/huge.bin"
+HUGE_SUM=$(shasum -a 256 "$H2ROOT/public/huge.bin" | cut -c1-16)
+h2_run() {  # h2_run <port> <scenario>: serve the built-in server, talk HTTP/2, replay
+    live "$H2ROOT" "$TEST_DIR/h2_$2.log" "$1" build/pravaha_tcp.elf > "$TEST_DIR/h2_$2.out" 2> "$TEST_DIR/h2_$2.err" &
+    local pid=$!
+    wait_listen "$TEST_DIR/h2_$2.err"
+    H2OUT=$(python3 tests/h2_client.py "$1" "$2")
+    wait "$pid"
+    same_run "$TEST_DIR/h2_$2.err" "$(replay "$H2ROOT" "$TEST_DIR/h2_$2.log" build/pravaha_tcp.elf 2>&1)"
+}
+ROOTJ=$(printf '{"runtime":"pravaha","ver":"0.6"}' | shasum -a 256 | cut -c1-16)
+h2_run 18341 main
+H2_WANT="settings ack
+1 200 33 $ROOTJ
+3 200 33 $ROOTJ
+5 404 13 $(printf '{"error":404}' | shasum -a 256 | cut -c1-16)
+pong pravaha!
+rst 7 1
+9 200 17 $(printf '{"n":10,"fib":55}' | shasum -a 256 | cut -c1-16)
+11 200 58 $(printf '{"सङ्ख्या":10,"फिबोनाची":55}' | shasum -a 256 | cut -c1-16)
+settings ack
+13 200 150000 $HUGE_SUM
+closed"
+[ "$H2OUT" = "$H2_WANT" ] || { echo "HTTP/2 frame by frame: got"; echo "$H2OUT"; exit 1; }
+h2_run 18342 hpack
+[ "$H2OUT" = "goaway 9
+closed" ] || { echo "HTTP/2, a block that cannot be decoded: got"; echo "$H2OUT"; exit 1; }
+h2_run 18343 preface
+[ "$H2OUT" = "goaway 1
+closed" ] || { echo "HTTP/2, no SETTINGS after the preface: got"; echo "$H2OUT"; exit 1; }
+if curl -V | grep -q HTTP2; then
+    head -c 60000 /dev/urandom > "$TEST_DIR/h2up.bin"
+    live "$H2ROOT" "$TEST_DIR/h2c.log" 18344 build/pravaha_tcp.elf > "$TEST_DIR/h2c.out" 2> "$TEST_DIR/h2c.err" &
+    PID19=$!; wait_listen "$TEST_DIR/h2c.err"
+    B='http://127.0.0.1:18344'
+    H2C=$(curl -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' "$B/health" \
+        --next -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' --data-binary "@$TEST_DIR/h2up.bin" "$B/api/hash" \
+        --next -s -m 60 --http2-prior-knowledge -w '%{http_version} %{http_code} %{size_download}\n' -o "$TEST_DIR/h2huge.bin" "$B/files/huge.bin" \
+        --next -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' "$B/api/stream" \
+        --next -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' -X DELETE "$B/api/hash")
+    wait "$PID19"
+    H2C_WANT='{"status":"ok"} 2 200
+{"sha256":"'"$(shasum -a 256 "$TEST_DIR/h2up.bin" | cut -c1-64)"'"} 2 200
+2 200 150000
+{"chunk":1}{"chunk":2} 2 200
+{"error":405} 2 405'
+    [ "$H2C" = "$H2C_WANT" ] || { echo "HTTP/2 with curl (prior knowledge): got"; echo "$H2C"; exit 1; }
+    cmp "$TEST_DIR/h2huge.bin" "$H2ROOT/public/huge.bin"
+    same_run "$TEST_DIR/h2c.err" "$(replay "$H2ROOT" "$TEST_DIR/h2c.log" build/pravaha_tcp.elf 2>&1)"
+    live "" "$TEST_DIR/h2u.log" 18345 build/pravaha_tcp.elf > "$TEST_DIR/h2u.out" 2> "$TEST_DIR/h2u.err" &
+    PID19=$!; wait_listen "$TEST_DIR/h2u.err"
+    H2U=$(curl -si -m 60 --http2 "http://127.0.0.1:18345/स्वास्थ्यम्" --next -s -m 60 --http2 -w ' %{http_version} %{http_code}\n' "http://127.0.0.1:18345/api/fib?n=20" | tr -d '\r')
+    wait "$PID19"
+    grep -q '^HTTP/1.1 101 Switching Protocols$' <<< "$H2U" && grep -q '^Upgrade: h2c$' <<< "$H2U" && grep -q '^HTTP/2 200 $' <<< "$H2U" \
+        && grep -q -F '{"स्थितिः":"कुशलम्"}' <<< "$H2U" && grep -q -F '{"n":20,"fib":6765} 2 200' <<< "$H2U" \
+        || { echo "HTTP/2 with curl (Upgrade: h2c): got"; echo "$H2U"; exit 1; }
+    same_run "$TEST_DIR/h2u.err" "$(replay "" "$TEST_DIR/h2u.log" build/pravaha_tcp.elf 2>&1)"
+    H2CURL="; with curl: prior knowledge (a 60,000-octet upload, a 150,000-octet file, a streamed answer, 405) and Upgrade: h2c (101, then stream 1)"
+else
+    H2CURL="; curl here has no HTTP/2, so the curl checks were skipped"
+fi
+echo "✓ HTTP/2 verified: HPACK with Huffman codes and the dynamic table (RFC 7541 C.4), PING, a malformed request reset while the connection goes on, two requests sent together answered in turn, a Devanagari path, a 150,000-octet file through a window of 1,000 octets, the client's GOAWAY; GOAWAY for a block that cannot be decoded and for a missing SETTINGS${H2CURL}; exact replay"
+
+# 20. Behind a proxy. The client's address and scheme from X-Forwarded-For / X-Forwarded-Proto
+#     and Forwarded (RFC 7239), read only when the file root's अग्रेषणविश्वासः says how many proxies
+#     are trusted; and deploy/pravaha-supervise.sh, which starts the server again after each connection.
+PXROOT="$TEST_DIR/pxroot"; mkdir -p "$PXROOT"
+px_run() {  # px_run <port> <trusted proxies, or "none">: the forwarded-header cases, then replay
+    rm -f "$PXROOT/अग्रेषणविश्वासः"
+    [ "$2" = none ] || printf '%s\n' "$2" > "$PXROOT/अग्रेषणविश्वासः"
+    live "$PXROOT" "$TEST_DIR/px_$2.log" "$1" build/pravaha_tcp.elf > "$TEST_DIR/px_$2.out" 2> "$TEST_DIR/px_$2.err" &
+    local pid=$!
+    wait_listen "$TEST_DIR/px_$2.err"
+    PXOUT=$(python3 tests/proxy_client.py headers "$1")
+    wait "$pid"
+    same_run "$TEST_DIR/px_$2.err" "$(replay "$PXROOT" "$TEST_DIR/px_$2.log" build/pravaha_tcp.elf 2>&1)"
+}
+px_ans() { printf '200 {"ip":"%s","secure":%s,"proxied":%s}\n' "$@"; }
+px_run 18346 1
+PX_WANT=$(px_ans "" false false; px_ans 203.0.113.7 true true; px_ans 198.51.100.2 false true
+    px_ans 9.9.9.9 false true; px_ans 2001:db8::1 true true; px_ans 2001:db8::2 false true
+    px_ans 2001:db8:cafe::17 true true; px_ans 5.5.5.5 true true; px_ans _hidden true true
+    px_ans 7.7.7.7 false true; px_ans "" false true; px_ans "" false true)
+[ "$PXOUT" = "$PX_WANT" ] || { echo "Forwarded headers, one proxy trusted: got"; echo "$PXOUT"; exit 1; }
+grep -q -F 'मार्गः 35 | स्थितिः 200 | ग्राहकः 203.0.113.7' "$TEST_DIR/px_1.out" || { echo "Forwarded headers: no client in the log line"; exit 1; }
+px_run 18347 2
+PX_WANT=$(px_ans "" false false; px_ans 203.0.113.7 true true; px_ans 10.0.0.1 false true
+    px_ans 9.9.9.9 false true; px_ans 2001:db8::1 true true; px_ans 2001:db8::2 false true
+    px_ans 192.0.2.60 false true; px_ans 5.5.5.5 false true; px_ans _hidden true true
+    px_ans "" true true; px_ans "" false true; px_ans "" false true)
+[ "$PXOUT" = "$PX_WANT" ] || { echo "Forwarded headers, two proxies trusted: got"; echo "$PXOUT"; exit 1; }
+px_run 18348 none
+[ "$(grep -c -F '200 {"ip":"","secure":false,"proxied":false}' <<< "$PXOUT")" = 12 ] || { echo "Forwarded headers, no proxy trusted: got"; echo "$PXOUT"; exit 1; }
+if [ -n "$NATIVE_RUN" ]; then
+    # three connections one after another, each served by a new run; two event logs kept
+    printf '1\n' > "$PXROOT/अग्रेषणविश्वासः"
+    PRAVAHA_RUN="$NATIVE_RUN" PRAVAHA_FILES="$PXROOT" PRAVAHA_LOG_DIR="$TEST_DIR/svlogs" PRAVAHA_KEEP_LOGS=2 \
+        deploy/pravaha-supervise.sh build/pravaha_tcp.elf 18349 &
+    SVPID=$!
+    SVOUT=$(python3 tests/proxy_client.py connections 18349 3)
+    kill -TERM "$SVPID"; wait "$SVPID"
+    [ "$SVOUT" = "$(px_ans 198.51.100.1 false true; px_ans 198.51.100.2 false true; px_ans 198.51.100.3 false true)" ] \
+        || { echo "Supervisor: got"; echo "$SVOUT"; exit 1; }
+    [ "$(grep -c 'ग्राहकः 198.51.100.' "$TEST_DIR/svlogs/requests.log")" = 3 ] || { echo "Supervisor: requests.log"; cat "$TEST_DIR/svlogs/requests.log"; exit 1; }
+    grep -q 'supervise: stopped after' "$TEST_DIR/svlogs/runtime.log" || { echo "Supervisor: did not stop"; cat "$TEST_DIR/svlogs/runtime.log"; exit 1; }
+    if pgrep -f 'listen 127.0.0.1:18349' > /dev/null; then echo "Supervisor: a run outlived it"; exit 1; fi
+    [ "$(ls "$TEST_DIR/svlogs/events" | wc -l | tr -d ' ')" -le 2 ] || { echo "Supervisor: old event logs kept"; ls "$TEST_DIR/svlogs/events"; exit 1; }
+    SVLOG=$(ls "$TEST_DIR"/svlogs/events/*-3.log)
+    grep -a -q 'ग्राहकः 198.51.100.3' <<< "$(replay "$PXROOT" "$SVLOG" build/pravaha_tcp.elf 2>&1)" \
+        || { echo "Supervisor: the third run's event log did not replay"; exit 1; }
+    SVNOTE="; the supervisor served three connections with three runs, kept two event logs, one of which replays, and stopped cleanly"
+else
+    SVNOTE="; the supervisor check runs natively only"
+fi
+echo "✓ Behind a proxy verified: the client's address and scheme from X-Forwarded-For, X-Forwarded-Proto and Forwarded with one and two proxies trusted (IPv6, ports, quotes, lists across lines, refused addresses), nothing read when none is trusted, the address in the log line; exact replay${SVNOTE}"
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

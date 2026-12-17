@@ -1,0 +1,42 @@
+# deploy/Caddyfile: Caddy in front of Pravaha. See docs/deploy.md.
+#
+# Caddy gets and renews the TLS certificate, accepts every client (HTTP/1.1, HTTP/2 and HTTP/3),
+# and passes their requests one at a time over a single kept-alive connection to Pravaha on
+# 127.0.0.1:8080. deploy/pravaha-supervise.sh keeps Pravaha listening there.
+#
+# Replace example.com with your domain. Its DNS records must point at this machine, and ports
+# 80 and 443 must be open. To try it on one machine first, use `localhost` instead: Caddy then
+# uses its own local certificate authority.
+{
+	# an address for the certificate authority's notices (optional)
+	# email admin@example.com
+}
+
+example.com {
+	# A WebSocket would hold the one connection to Pravaha for as long as it stays open,
+	# and every other request would wait. Refuse them here.
+	@websocket header_regexp Upgrade (?i)websocket
+	respond @websocket "WebSockets are not served here" 501
+
+	reverse_proxy 127.0.0.1:8080 {
+		# Caddy sets X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host itself, and replaces
+		# any the client sent. It passes a client's own Forwarded header on, so remove it.
+		header_up -Forwarded
+
+		# Pravaha restarts after each connection (about 0.2 s). Keep trying to connect.
+		lb_try_duration 10s
+		lb_try_interval 50ms
+
+		transport http {
+			# Pravaha serves one connection at a time. Requests wait their turn for it.
+			max_conns_per_host 1
+			# The Sassembly runtime ends a connection that is idle for 30 s. Close it sooner.
+			keepalive 20s
+			keepalive_idle_conns 1
+			dial_timeout 2s
+			# Do not ask Pravaha for gzip on the client's behalf. Pravaha compresses when the
+			# client itself asks.
+			compression off
+		}
+	}
+}

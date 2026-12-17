@@ -8,6 +8,49 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: deploying behind Caddy, and the client's address from a trusted proxy
+- **`docs/deploy.md` puts an application on a public address with TLS.** Caddy faces the clients, gets the certificate, and speaks HTTP/1.1, HTTP/2 and HTTP/3. It passes their requests to Pravaha on `127.0.0.1` one at a time, over one kept-alive connection. The guide states what this gives and what it does not: requests are served one at a time, WebSockets are refused, and everything runs on one machine.
+- **`deploy/Caddyfile`.** It uses one connection to Pravaha (`max_conns_per_host 1`), keeps trying to connect while Pravaha restarts, and closes the idle connection before the runtime's 30-second limit. It removes a client's own `Forwarded` header and refuses WebSockets.
+- **`deploy/pravaha-supervise.sh` starts the program again after each connection**, with a new event log each time. It keeps the newest `PRAVAHA_KEEP_LOGS` logs, writes the program's output to `requests.log` with the time, and waits longer after each run that ends with an error. It stops cleanly on `SIGTERM`. `deploy/pravaha.service` runs it under systemd.
+- **The client's address and scheme from a trusted proxy.** `अग्रेषणविश्वासः` says how many proxies stand in front (`०` unless set: nothing is read). With *n*, each request's `ग्राहकपता` is the *n*th address from the right of `X-Forwarded-For`, and `सुरक्षितम्` is `१` when `X-Forwarded-Proto` says `https`. `Forwarded` (RFC 7239) is read for what those do not say. Quotes, IPv6 brackets and ports are taken off. An address holding other octets, or longer than 64 octets, is refused. `अग्रेषितम्` says whether a proxy header was there.
+- **The built-in server** reads the number of trusted proxies from the file `अग्रेषणविश्वासः` of its file root. It answers `/api/client` with `{"ip":…,"secure":…,"proxied":…}` and adds `| ग्राहकः <address>` to its log line.
+- **Measured here** (Apple M-series, native):
+  - A new connection to Pravaha costs about 0.2 s: the runtime takes about 95 ms to listen and 38 ms to exit, and the script adds about 35 ms.
+  - One kept-alive connection serves about 400 small requests a second.
+  - The first run of a new program takes about 3 s to translate.
+- **Cost.**
+  - With no proxy trusted, the recorded 900-request session sends the same octets in 34,796,926 instructions, against 34,699,402 before (about 108 a request).
+  - With one proxy trusted and both `X-Forwarded-*` headers sent, a request takes about 15,100 instructions more, most of it the two header lookups.
+- **Checked against Caddy v2.11.9.**
+  - `caddy validate` accepts `deploy/Caddyfile`, and `caddy fmt` leaves it unchanged.
+  - Live check: Caddy sat in front of the supervisor, with the site address changed to `http://localhost:18450` and the upstream port changed. Otherwise the config was as shipped.
+  - `/api/client` answered `"proxied":true` with Caddy's own client address. An `X-Forwarded-For` or `Forwarded` header sent by the client did not reach Pravaha.
+  - A WebSocket upgrade got 501.
+  - HTTP/2 clients were served.
+  - 40 requests in sequence and 30 at once all got 200, over the one kept-alive connection to Pravaha.
+- Suite section 20 (`tests/proxy_client.py`) covers twelve sets of forwarded headers with one, two and no proxies trusted, the log line, exact replay, and the supervisor across three connections.
+
+### Added: HTTP/2 (RFC 9113) on the built-in server
+- **A connection may speak HTTP/2.** On a socket, a connection that opens with the HTTP/2 preface (h2c with prior knowledge), or that asks for `Upgrade: h2c` and gets `101`, speaks HTTP/2. The application's routes answer it as they answer HTTP/1.1; nothing in an application changes.
+- **New module `द्वयम्` (`src/dvaya.t1`).** It reads frames and HPACK (RFC 7541, with Huffman codes and the dynamic table). It gives each request to the framework as HTTP/1.1 text, with the body chunked, and turns the HTTP/1.1 response into HEADERS, CONTINUATION and DATA frames. It is written in the Python subset (`tools/gen/h2_src.py`) and translated.
+- **One stream at a time.** The server says so in its settings (`MAX_CONCURRENT_STREAMS` 1). It keeps to flow control both ways and answers PING.
+- **Errors follow RFC 9113.** A request that breaks sections 8.2 or 8.3 (an uppercase field name, a connection header, CR or LF in a value, a missing pseudo-header, a length that does not match the body) is reset with `PROTOCOL_ERROR`, and the connection goes on. A frame that breaks the protocol ends the connection with `GOAWAY` and the right code. A header list too long for the application is answered `431`. `Connection: close` from the application becomes `GOAWAY` with `NO_ERROR`.
+- `द्वितीयविधा` is `१` while the connection speaks HTTP/2; `द्वितीयगणः` counts such connections.
+- **Not included:** TLS (so browsers, which speak HTTP/2 only over TLS, use HTTP/1.1 unless a proxy speaks HTTP/2 to them), server push, priorities, and HTTP/2 with many connections offline (`बहुनिवेशः`).
+- **Tests.** `tools/gen/test_h2.py` checks the module against the RFC 7541 C.4 examples and with hand-built faults (bad prefaces, frame sizes, stream ids, HPACK and CONTINUATION errors, malformed requests, window overflow). With the Python `h2` package installed, it also runs 60 requests with bodies up to 70,000 octets and answers up to 200,000. Suite section 19 drives the server with `tests/h2_client.py` and with `curl --http2-prior-knowledge` and `curl --http2` when curl has HTTP/2, then replays each run exactly.
+- **Cost.** A recorded 900-request keep-alive HTTP/1.1 session sends the same octets in 34,699,402 instructions, against 33,962,243 before HTTP/2 (+2.2%).
+
+### Added: sessions kept in a file, JWT and Basic auth, route groups, virtual hosts, limits that need no clock
+- **Sessions kept in a file.** `सत्रसञ्चयपत्रम्` names a file. Sessions an earlier run wrote are read back from it, so the cookies that run gave still open them. The framework writes the file whenever a session was started, changed or ended. The file has a header (`PRVSATR1`) and a CRC-32; a file that is altered or cut short is refused. `सत्रसञ्चयदोषाः` counts failed writes.
+- **New module `प्रमाणपत्रम्` (`src/pramanapatra.t1`): JSON Web Tokens with HS256.** `धारकपत्रम्` checks `Authorization: Bearer`. The check is strict: the algorithm must be exactly HS256 (`none` is refused), a `crit` member is refused, and `exp` and `nbf` are checked against `प्रमाणपत्रम्ॱकालः`, because the runtime gives a program no clock. Claims are read with `पत्राङ्कः` and `पत्रपाठः`. `पत्रलेखारम्भः` and `पत्रलेखान्तः` issue a token from claims written with the JSON writers.
+- **Basic auth.** `मूलप्रमाणम्` reads `Authorization: Basic`. `मूलसमम्` compares the password in a time that does not depend on where it differs. `प्रमाणप्रश्नः` answers `401` with `WWW-Authenticate` for Bearer (RFC 6750) or Basic (RFC 7617).
+- **Route groups.** Routes registered between `मार्गसमूहः` and `मार्गसमूहान्तः` have the group's path in front of their own, as an Express `Router` mounted with `app.use`. Groups nest eight deep. `समूहान्तर्गतम्` tells the application's loop that a route is inside a group, so one check can guard the whole group.
+- **Virtual hosts.** Routes registered after `आतिथेयशब्दः` … `आतिथेयान्तः` answer only requests whose `Host` names that host. `*.example.com` stands for every name below `example.com`. Case, a port, a final dot and IPv6 brackets are ignored.
+- **Limits that need no clock.** `शीर्षखण्डसीमा` answers `408` and closes a connection whose headers are not complete after that many reads (a "slowloris" client). `सम्पर्कनिवेदनसीमा` answers a connection's last allowed request with `Connection: close`. The built-in server sets 16 reads and 1,000 requests.
+- **The built-in server** has `/api/token` (Basic auth, then a token), the `/api/admin` group behind a Bearer token, and the hosts `status.pravaha.test` and `*.pravaha.test`.
+- **Cost.** The recorded 900-request session takes 33,962,243 instructions, against 29,129,228 on the previous version (+16.6%). Most of it is the built-in server's two virtual hosts, about 4,700 instructions a request: without them the session takes 30,437,505 instructions (+4.5%).
+- Suite section 12 checks sessions across a restart and a refused altered file. Section 18 checks the limits offline, and auth, groups and hosts over the socket, with exact replay.
+
 ### Added: WebSocket compression, subprotocols, fragments, broadcast and close code 1006
 - **Compression (permessage-deflate, RFC 7692).** With `वार्तासंपीडनइष्टम्` set to `१`, the handshake agrees to permessage-deflate when the client offers a form the server can keep. Each message is compressed on its own (`server_no_context_takeover; client_no_context_takeover`). A compressed message is inflated before the application sees it, whether it came whole or in fragments. `वार्ताप्रेषणम्` compresses a message of at least `वार्तासंपीडनसीमा` octets (`१२८`) when that makes it shorter. Data that is not DEFLATE closes with `1007`. A message that inflates past `देहसीमा` closes with `1009`. RSV1 anywhere else still closes with `1002`.
 - **New module `विस्तारः` (`src/vistara.t1`): inflate.** It handles stored, fixed and dynamic blocks. Like the gzip module, it is written in the Python subset (`tools/gen/inflate_src.py`) and translated. `tools/gen/test_inflate.py` checks it against `zlib` at every level, with a final block and with RFC 7692's 4 octets removed, and against the gzip module's own output. `make gen-check` runs it.
