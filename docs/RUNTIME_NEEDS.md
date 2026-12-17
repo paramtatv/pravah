@@ -66,6 +66,6 @@ The framework then needs only a new source for its arrival records. Its own book
 
 ## 8. Later
 
-- TLS 1.3, and HTTP/2.
+- TLS 1.3. HTTP/2 is done in Pravaha (`src/dvaya.t1`) and is spoken in the clear (h2c); browsers will use it only over TLS, and so through ALPN (`h2`) once there is TLS.
 - Environment variables.
 - A load generator run against the native socket device, to measure throughput against other servers.

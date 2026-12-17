@@ -1332,6 +1332,72 @@ AU_REPLAY=$(replay "$AUTH" "$TEST_DIR/auth.log" build/pravaha_tcp.elf 2>&1)
 same_run "$TEST_DIR/auth.err" "$AU_REPLAY"
 echo "✓ Auth verified (19 reqs): a Bearer token read in either script and its claims answered; tampered, alg none, HS512, crit, exp without a clock and wrong-key tokens refused with invalid_token; Basic refused without the right password; a token issued and checked by Python; a route group behind its guard; virtual hosts by name, port, case, trailing dot and *.subdomain; exact replay"
 
+# 19. HTTP/2 (RFC 9113) on the built-in server, with HPACK (RFC 7541). tests/h2_client.py speaks it
+#     frame by frame; curl, when it has HTTP/2, is a real client (prior knowledge and Upgrade: h2c).
+H2ROOT="$TEST_DIR/h2root"; mkdir -p "$H2ROOT/public"
+head -c 150000 /dev/urandom > "$H2ROOT/public/huge.bin"
+HUGE_SUM=$(shasum -a 256 "$H2ROOT/public/huge.bin" | cut -c1-16)
+h2_run() {  # h2_run <port> <scenario>: serve the built-in server, talk HTTP/2, replay
+    live "$H2ROOT" "$TEST_DIR/h2_$2.log" "$1" build/pravaha_tcp.elf > "$TEST_DIR/h2_$2.out" 2> "$TEST_DIR/h2_$2.err" &
+    local pid=$!
+    wait_listen "$TEST_DIR/h2_$2.err"
+    H2OUT=$(python3 tests/h2_client.py "$1" "$2")
+    wait "$pid"
+    same_run "$TEST_DIR/h2_$2.err" "$(replay "$H2ROOT" "$TEST_DIR/h2_$2.log" build/pravaha_tcp.elf 2>&1)"
+}
+ROOTJ=$(printf '{"runtime":"pravaha","ver":"0.6"}' | shasum -a 256 | cut -c1-16)
+h2_run 18341 main
+H2_WANT="settings ack
+1 200 33 $ROOTJ
+3 200 33 $ROOTJ
+5 404 13 $(printf '{"error":404}' | shasum -a 256 | cut -c1-16)
+pong pravaha!
+rst 7 1
+9 200 17 $(printf '{"n":10,"fib":55}' | shasum -a 256 | cut -c1-16)
+11 200 58 $(printf '{"सङ्ख्या":10,"फिबोनाची":55}' | shasum -a 256 | cut -c1-16)
+settings ack
+13 200 150000 $HUGE_SUM
+closed"
+[ "$H2OUT" = "$H2_WANT" ] || { echo "HTTP/2 frame by frame: got"; echo "$H2OUT"; exit 1; }
+h2_run 18342 hpack
+[ "$H2OUT" = "goaway 9
+closed" ] || { echo "HTTP/2, a block that cannot be decoded: got"; echo "$H2OUT"; exit 1; }
+h2_run 18343 preface
+[ "$H2OUT" = "goaway 1
+closed" ] || { echo "HTTP/2, no SETTINGS after the preface: got"; echo "$H2OUT"; exit 1; }
+if curl -V | grep -q HTTP2; then
+    head -c 60000 /dev/urandom > "$TEST_DIR/h2up.bin"
+    live "$H2ROOT" "$TEST_DIR/h2c.log" 18344 build/pravaha_tcp.elf > "$TEST_DIR/h2c.out" 2> "$TEST_DIR/h2c.err" &
+    PID19=$!; wait_listen "$TEST_DIR/h2c.err"
+    B='http://127.0.0.1:18344'
+    H2C=$(curl -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' "$B/health" \
+        --next -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' --data-binary "@$TEST_DIR/h2up.bin" "$B/api/hash" \
+        --next -s -m 60 --http2-prior-knowledge -w '%{http_version} %{http_code} %{size_download}\n' -o "$TEST_DIR/h2huge.bin" "$B/files/huge.bin" \
+        --next -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' "$B/api/stream" \
+        --next -s -m 60 --http2-prior-knowledge -w ' %{http_version} %{http_code}\n' -X DELETE "$B/api/hash")
+    wait "$PID19"
+    H2C_WANT='{"status":"ok"} 2 200
+{"sha256":"'"$(shasum -a 256 "$TEST_DIR/h2up.bin" | cut -c1-64)"'"} 2 200
+2 200 150000
+{"chunk":1}{"chunk":2} 2 200
+{"error":405} 2 405'
+    [ "$H2C" = "$H2C_WANT" ] || { echo "HTTP/2 with curl (prior knowledge): got"; echo "$H2C"; exit 1; }
+    cmp "$TEST_DIR/h2huge.bin" "$H2ROOT/public/huge.bin"
+    same_run "$TEST_DIR/h2c.err" "$(replay "$H2ROOT" "$TEST_DIR/h2c.log" build/pravaha_tcp.elf 2>&1)"
+    live "" "$TEST_DIR/h2u.log" 18345 build/pravaha_tcp.elf > "$TEST_DIR/h2u.out" 2> "$TEST_DIR/h2u.err" &
+    PID19=$!; wait_listen "$TEST_DIR/h2u.err"
+    H2U=$(curl -si -m 60 --http2 "http://127.0.0.1:18345/स्वास्थ्यम्" --next -s -m 60 --http2 -w ' %{http_version} %{http_code}\n' "http://127.0.0.1:18345/api/fib?n=20" | tr -d '\r')
+    wait "$PID19"
+    grep -q '^HTTP/1.1 101 Switching Protocols$' <<< "$H2U" && grep -q '^Upgrade: h2c$' <<< "$H2U" && grep -q '^HTTP/2 200 $' <<< "$H2U" \
+        && grep -q -F '{"स्थितिः":"कुशलम्"}' <<< "$H2U" && grep -q -F '{"n":20,"fib":6765} 2 200' <<< "$H2U" \
+        || { echo "HTTP/2 with curl (Upgrade: h2c): got"; echo "$H2U"; exit 1; }
+    same_run "$TEST_DIR/h2u.err" "$(replay "" "$TEST_DIR/h2u.log" build/pravaha_tcp.elf 2>&1)"
+    H2CURL="; with curl: prior knowledge (a 60,000-octet upload, a 150,000-octet file, a streamed answer, 405) and Upgrade: h2c (101, then stream 1)"
+else
+    H2CURL="; curl here has no HTTP/2, so the curl checks were skipped"
+fi
+echo "✓ HTTP/2 verified: HPACK with Huffman codes and the dynamic table (RFC 7541 C.4), PING, a malformed request reset while the connection goes on, two requests sent together answered in turn, a Devanagari path, a 150,000-octet file through a window of 1,000 octets, the client's GOAWAY; GOAWAY for a block that cannot be decoded and for a missing SETTINGS${H2CURL}; exact replay"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"

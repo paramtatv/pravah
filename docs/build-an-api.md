@@ -15,7 +15,9 @@ An application is one `.t1` module that imports the framework, `प्रवा�
 7. [Long bodies and uploads](#7-long-bodies-and-uploads)
 8. [Responses](#8-responses)
 9. [WebSockets](#9-websockets)
-10. [What the framework does for you, and its limits](#10-what-the-framework-does-for-you-and-its-limits)
+10. [Who is asking: tokens and Basic auth](#10-who-is-asking-tokens-and-basic-auth)
+11. [HTTP/2](#11-http2)
+12. [What the framework does for you, and its limits](#12-what-the-framework-does-for-you-and-its-limits)
 
 ## 1. The shape of an application
 
@@ -98,6 +100,31 @@ A path parameter is read back by its number:
 ```
 
 Query parameters are read by name: `प्रश्नाङ्कः` name, default → number; `प्रश्नपाठः` name, buffer → decoded text length. A query name is matched in either spelling: `?सङ्ख्या=12` or `?sankhyaa=12`.
+
+**Route groups.** Routes registered between `मार्गसमूहः` and `मार्गसमूहान्तः` have the group's path in front of their own, as an Express `Router` mounted with `app.use`. The built-in server keeps its administrator's routes in group `१`:
+
+```
+अ भवति प्रवाहसेवाॱमार्गसमूहः आरभ्य १ ऽ उक्तम् सेवा प्रबन्धः इति समाप्तम् ।
+अ भवति प्रवाहसेवाॱमूलमार्गः ३३ ।                                          ॰ GET /सेवा/प्रबन्धः
+अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य ३४ ऽ उक्तम् अहम् इति समाप्तम् ।           ॰ GET /सेवा/प्रबन्धः/अहम्
+अ भवति प्रवाहसेवाॱमार्गसमूहान्तः ।
+```
+
+`मूलमार्गः` inside a group answers the group's own path. Groups nest eight deep. After a match, `प्राप्तसमूहः` is the route's innermost group and `समूहान्तर्गतम्` number says whether the route is inside that group at any depth. A check for the whole group goes in the loop, before the routes' own answers. Section 10 shows one.
+
+**Virtual hosts.** `आतिथेयशब्दः` lists a host name, eight ASCII octets to a word, and `आतिथेयान्तः` closes it. Routes registered after that answer only requests whose `Host` header names that host, until `आतिथेयचयनम्` `०` goes back to routes for any host. A name that starts with `*.` stands for every name below it:
+
+```
+अ भवति प्रवाहसेवाॱआतिथेयशब्दः ८०८३५२५३२९४७७५३०७३९ ।    ॰ "status.p"
+अ भवति प्रवाहसेवाॱआतिथेयशब्दः ८३७१७३५८५८२६७९७१९५४ ।    ॰ "ravaha.t"
+अ भवति प्रवाहसेवाॱआतिथेयशब्दः ७६३१७१७ ।                 ॰ "est"
+अ भवति प्रवाहसेवाॱआतिथेयान्तः ।
+अ भवति प्रवाहसेवाॱमूलमार्गः ३० ।                          ॰ / on status.pravaha.test
+अ भवति प्रवाहसेवाॱआतिथेयचयनम् ० ।
+अ भवति प्रवाहसेवाॱमूलमार्गः १ ।                           ॰ / on any other host
+```
+
+Letter case, a port and a final dot in the `Host` header are ignored. Routes are tried in the order they were registered, so register a host's routes before routes for any host with the same path. `प्राप्तआतिथेयः` is the listed host the request named (`०` none).
 
 Inside the loop, `विधिः` gives the method and `प्राप्तलिपिः` the script the request came in. Request headers are read with `शीर्षान्वेषणम्` and `शीर्षाङ्कः` (the header name is ASCII, packed eight octets per word). The raw request is `निवेदनवर्णः` position; the target runs from `लक्ष्यआरम्भः` to `लक्ष्यअन्तः`.
 
@@ -306,6 +333,16 @@ A multipart field or file is read between its boundaries as sent; a field name i
 
 **Sessions.** `सत्रारम्भः` uses this visitor's session, starting one when they have none (`सत्रनवम्` is then `१`); `सत्रग्रहणम्` only looks. `सत्राङ्कः` name, default and `सत्राङ्कस्थापनम्` name, number; `सत्रपाठः` name, buffer and `सत्रपाठस्थापनम्` name, text, length; `सत्रलोपः` name; `सत्रसमाप्तिः` ends it; `सत्रगणना`. A writer starts the session when there is none. The data stays on the server; the visitor holds a signed cookie (`satrachihnam`) naming the session, so give a key first (`मुद्राकुञ्जीस्थापनम्`). `सत्रकोषःॱसीमा` sessions (64) of `सत्रकोषःॱक्षमता` octets (1,024) each; `सत्रयुगपत्रम्` file name takes the start number from a counter in that file, so each run has its own. The [Security guide](security.md#6-signed-cookies-and-sessions) explains why that start number matters.
 
+**Sessions kept in a file.** Sessions are in memory. To keep them across a restart, call `सत्रसञ्चयपत्रम्` file name once, before the first request, in place of `सत्रयुगपत्रम्`. It reads the sessions an earlier run wrote, with that run's start number, so the cookies it gave still open them. From then on the framework writes the file whenever a session was started, changed or ended. A file that is altered or cut short is refused (it carries a CRC-32), and the call returns `०`; start afresh with `सत्रयुगपत्रम्` then. The example does this:
+
+```
+यदि प्रवाहसेवाॱसत्रसञ्चयपत्रम् उक्तम् सत्राणि इति समम् ० आदि
+    अ भवति प्रवाहसेवाॱसत्रयुगपत्रम् उक्तम् सत्रयुगम् इति ।
+इति
+```
+
+The file holds every session's data, so keep it outside any directory you serve from. `सत्रसञ्चयदोषाः` counts writes that failed.
+
 ## 7. Long bodies and uploads
 
 **A long body.** `स्रुतदेहमार्गः` route number: that route's body is taken in pieces and is not held to 65,536 octets. `प्रतीक्षा` returns `२` each time a piece has arrived (nothing to answer yet) and `१` with the last piece; the piece is the body for now (`देहदैर्घ्यम्`, `देहवर्णः`), `स्रुतप्राप्तम्` counts the octets so far and `देहपूर्णदैर्घ्यम्` is the declared Content-Length. `देहत्यागः` at a piece refuses the rest: write the answer, `प्रेषणम्`, and the connection closes. `प्रतीक्षा` returns `३` if the request ended before its last piece. `स्रुतदेहसीमा` is the longest such body (1 GiB unless you change it; `413` beyond).
@@ -509,7 +546,54 @@ A broadcast reaches every connection in the framework's connection table. Offlin
 
 The built-in server's `/api/ws` (`/सेवा/वार्ता`) is a complete example. It agrees to compression and names `pravaha.v1` or `chat` when the client offers them. It answers a JSON text `{"n":10}` with `{"n":10,"fib":55}` and closes on the text `bye`. It answers `stream` with `one two three` in three fragments. `all:T` sends `T` to every WebSocket. `join:D` puts the connection in room `D` (one digit), and `room:T` sends `T` to the others in that room. Anything else is sent back as it came.
 
-## 10. What the framework does for you, and its limits
+## 10. Who is asking: tokens and Basic auth
+
+**Bearer tokens.** A JSON Web Token signed with HMAC-SHA256 (HS256) is checked by `धारकपत्रम्`. Give the key once with `पत्रकुञ्जीस्थापनम्` key, length; it must be at least 32 octets. `धारकपत्रम्` returns `१` when `Authorization: Bearer` holds a good token. Then `पत्राङ्कः` name, default and `पत्रपाठः` name, buffer read its claims. Every other token is refused: one with another algorithm (`none` included), one with a `crit` member, a signature that does not match, and an expired one. `पत्रस्थितिः` is `०` when no token was sent and `२` when one was refused, and `प्रमाणपत्रम्ॱदोषः` says why.
+
+The runtime gives a program no clock. A token with `exp` or `nbf` is therefore refused unless the program sets `प्रमाणपत्रम्ॱकालः` to the time in seconds since 1970, or sets `प्रमाणपत्रम्ॱकालहीनस्वीकृतिः` to `१` to accept such tokens without checking the time.
+
+The built-in server checks a token once for its whole administrator group:
+
+```
+यदि प्रवाहसेवाॱसमूहान्तर्गतम् १ समम् १ आदि
+    यदि प्रवाहसेवाॱधारकपत्रम् समम् ० आदि
+        अ भवति प्रवाहसेवाॱप्रमाणप्रश्नः १ ।        ॰ 401 with WWW-Authenticate: Bearer
+        मार्गः भवति ० ।
+    इति
+इति
+```
+
+**Issuing a token.** Call `पत्रलेखारम्भः` where a JSON value may be written, write the claims as an object with the JSON writers, and call `पत्रलेखान्तः`. The object is signed and the token takes its place, as a JSON string:
+
+```
+अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् चिह्नम् इति ।
+अ भवति प्रवाहसेवाॱपत्रलेखारम्भः ।
+अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+अ भवति प्रवाहसेवाॱपाठयुग्मम् आरभ्य उक्तम् विषयः इति ऽ उक्तम् प्रबन्धकः इति समाप्तम् ।
+अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+अ भवति प्रवाहसेवाॱपत्रलेखान्तः ।                  ॰ {"token":"eyJ..."}
+अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+```
+
+The claims are written with Latin keys, whatever the script of the request, so that other programs can read them.
+
+**Basic auth.** `मूलप्रमाणम्` returns `१` when `Authorization: Basic` is there and well formed. `मूलसमम्` user, password buffer, start, length then returns `१` when both match. It compares the password in a time that does not depend on where it differs. `प्रमाणप्रश्नः` `२` answers `401` with `WWW-Authenticate: Basic`. Basic auth sends the password in every request, and Pravaha has no TLS, so use it only on the loopback or behind a proxy that speaks TLS.
+
+## 11. HTTP/2
+
+There is nothing to call. On a socket, a connection that starts with the HTTP/2 preface, or that asks for `Upgrade: h2c`, speaks HTTP/2, and the same routes answer it:
+
+```
+$ curl --http2-prior-knowledge 'http://127.0.0.1:8080/api/fib?n=10'
+{"n":10,"fib":55}
+```
+
+The module `द्वयम्` reads the frames and the compressed headers (HPACK), gives each request to the framework as HTTP/1.1 text, and turns the response back into frames. It serves one stream at a time and tells the client so. It keeps to flow control in both directions, answers PING, and resets a request that breaks the rules of RFC 9113 while the connection goes on. `द्वितीयविधा` is `१` while the connection speaks HTTP/2.
+
+Pravaha has no TLS, so this is HTTP/2 in the clear (h2c). Browsers speak HTTP/2 only over TLS; they reach Pravaha over HTTP/1.1, or over HTTP/2 through a proxy that speaks TLS.
+
+## 12. What the framework does for you, and its limits
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method (with an `Allow` header), `204` with `Allow` for `OPTIONS` on a known path and for `OPTIONS *` (every method some route has), `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over `देहसीमा` octets (65,536 unless changed; unless its route takes the body in pieces), `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
@@ -522,6 +606,7 @@ Limits to know:
 - Sassembly has no fractions, so a number is read as a whole number or scaled by a power of ten that you choose.
 - Status lines carry the standard phrase for 36 codes; any other code is sent as `OK` or `Error`.
 - Validators are `ETag` only. There is no `Last-Modified` or `If-Modified-Since`, because the runtime gives a program neither a file's time nor a clock.
+- With no clock, slow clients are limited by counting. `शीर्षखण्डसीमा` closes with `408` a connection whose headers are still not complete after that many reads; `सम्पर्कनिवेदनसीमा` ends a connection with `Connection: close` after that many requests. Both are off unless set; the built-in server sets 16 and 1,000.
 
 The full text of these limits, with the gzip figures, is in the [full reference](reference.md#write-your-own-application).
 

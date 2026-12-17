@@ -69,17 +69,19 @@ A hand-written RFC 9112 parser reads the request octets in a single pass: each r
 
 ## What is in the repository
 
-The framework is eight modules, and it uses `src/sha256.t1` for signed cookies and `src/sha1.t1` for the WebSocket handshake. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`), which uses the hashing, KoshaDB, resilience and counter modules as libraries.
+The framework is ten modules, and it uses `src/sha256.t1` for signed cookies and tokens and `src/sha1.t1` for the WebSocket handshake. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`), which uses the hashing, KoshaDB, resilience and counter modules as libraries.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
-| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, uploads, cookies, sessions, JSON, responses, static files, `ETag`, WebSockets |
+| `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, route groups, virtual hosts, request parsing, forms, uploads, cookies, sessions (kept in a file), Bearer and Basic auth, JSON, responses, static files, `ETag`, WebSockets, HTTP/2 |
 | `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
 | `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with hash chains, lazy matching and per-block Huffman codes; CRC-32 |
 | `विस्तारः` | `src/vistara.t1` | Inflate: DEFLATE back to its octets, for compressed WebSocket messages |
 | `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a member or a list element, decodes a string, reads a number |
+| `प्रमाणपत्रम्` | `src/pramanapatra.t1` | JSON Web Tokens signed with HMAC-SHA256: checks a token strictly and issues one |
+| `द्वयम्` | `src/dvaya.t1` | HTTP/2 and HPACK for one connection, below the framework |
 | `बहुखण्डः` | `src/bahukhanda.t1` | Reads a `multipart/form-data` body |
-| `सत्रकोषः` | `src/satrakosha.t1` | The session store |
+| `सत्रकोषः` | `src/satrakosha.t1` | The session store, which can be written to a file and read back |
 | `स्वीकृतिः` | `src/svikriti.t1` | Reads an `Accept` header (the weight it gives a media type) and a `Range` header (the octets it asks for) |
 | `गूढलेखः` | `src/sha256.t1` | SHA-256 (the FIPS 180-4 algorithm) and HMAC-SHA256 (RFC 2104) |
 | `एकसारः` | `src/sha1.t1` | SHA-1 and base64, for the WebSocket handshake |
