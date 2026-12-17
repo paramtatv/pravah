@@ -134,6 +134,8 @@ Two differences show here:
 | `morgan` | `प्रवेशपत्रकम्` `१`: one access-log line per response |
 | `express-rate-limit` | the token bucket of the built-in server ([Security](security.md#1-the-three-रक्षकः-mechanisms)) |
 | `crypto.createHash('sha256')`, `createHmac` | `गूढलेखः` (`src/sha256.t1`) |
+| `ws` (`new WebSocketServer`, `ws.send`, `ws.close`) | `वार्तास्वीकारः` in a `GET` route; `प्रतीक्षा` returns `६` for each message; `वार्ताप्रेषणम्`, `वार्ताखण्डप्रेषणम्`, `वार्तासमापनम्`. `वार्तासंपीडनइष्टम्` `१` for `perMessageDeflate`; `वार्ताउपविधिः` for `handleProtocols` |
+| broadcasting with `wss.clients.forEach` | `वार्ताप्रसारणम्`; `वार्तासमूहप्रसारणम्` for a room kept in a connection word. Offline it reaches many connections; the built-in server has one client per run until the runtime gives it more |
 
 ## 4. Middleware
 

@@ -466,15 +466,48 @@ A WebSocket (RFC 6455) is a connection that starts as an HTTP request and then c
 इति
 ```
 
-**Closing.** `वार्तासमापनम्` code closes the WebSocket from the server's side; use `१०००` for a normal close. Messages that arrive after it are not handed over. When the client closes, the framework sends the close back with the same code, and `वार्तासमापनसङ्केतः` holds the code the client sent. The connection then ends, and `प्रतीक्षा` reports it as any other (`०`, or `५` with notices on).
+**Sending a message in fragments.** `वार्ताखण्डप्रेषणम्` sends what was written as one fragment of a message (RFC 6455, 5.4). The first call starts a message of the given type (`१` text, `२` binary), later calls continue it, and the call with `अन्तिमः` `१` ends it. Each fragment is within `उत्तरसीमा`, so a long answer can be sent a piece at a time. While a message is unfinished, `वार्ताप्रेषणम्` and the broadcasts return `०` and send nothing, because the frames of two messages must not interleave. Pings are still answered in between.
 
-**What the framework does by itself.** It answers each ping with a pong, and checks each frame. A frame that breaks RFC 6455 closes the connection with code `1002`: a frame from the client that is not masked, a reserved bit set, an unknown opcode, a continuation with no message to continue, a new message before the last one ended, a control frame that is fragmented or longer than 125 octets, or a close with a bad code. Text that is not UTF-8 closes it with `1007`. A message longer than `देहसीमा` closes it with `1009`. `वार्तागणः` counts the messages handed over, and `वार्तासक्रिया` is `१` while the connection being served is an open WebSocket.
+```
+॰ "one two three" as three fragments
+अ भवति प्रवाहसेवाॱशब्दलेखः ५४३५१८३१९ ।    ॰ "one "
+अ भवति प्रवाहसेवाॱवार्ताखण्डप्रेषणम् आरभ्य १ ऽ ० समाप्तम् ।
+अ भवति प्रवाहसेवाॱशब्दलेखः ५४४१७५९८८ ।    ॰ "two "
+अ भवति प्रवाहसेवाॱवार्ताखण्डप्रेषणम् आरभ्य १ ऽ ० समाप्तम् ।
+अ भवति प्रवाहसेवाॱशब्दलेखः ४३५४९३६९३५५६ ।    ॰ "three"
+अ भवति प्रवाहसेवाॱवार्ताखण्डप्रेषणम् आरभ्य १ ऽ १ समाप्तम् ।
+```
 
-**Many connections.** Each connection keeps its own WebSocket state, so a WebSocket and ordinary requests can be served side by side. The application answers only on the connection whose message it holds. There is no call to send to other connections, so a broadcast cannot be written yet.
+**Sending to many connections.** `वार्ताप्रसारणम्` type, self sends what was written as one message to every open WebSocket. With self `१` the connection being served gets it too; with `०` it is left out. The call returns how many connections the message went to. `वार्तासमूहप्रसारणम्` type, self, word, value sends only to the WebSockets whose connection word (`सम्पर्कशब्दः`, `०` to `६३`) holds that value. So a route makes rooms by writing a room number into a connection word, for example when it accepts the WebSocket or when the client asks to join. A connection in the middle of a message sent in fragments is passed over. Broadcasts are not compressed.
 
-**Limits.** There are no extensions (no `permessage-deflate`) and no subprotocols: a `Sec-WebSocket-Protocol` or `Sec-WebSocket-Extensions` header is ignored, and none is sent back. A message is at most `देहसीमा` octets. A message the server sends is not fragmented.
+```
+॰ "room:T": send T to the others in this connection's room (its word ४१).
+॰ वार्ताशेषलेखः (src/sevaka.t1) writes the message from octet ५ on.
+अ भवति वार्ताशेषलेखः ५ ।
+अ भवति प्रवाहसेवाॱवार्तासमूहप्रसारणम् आरभ्य १ ऽ ० ऽ ४१ ऽ प्रवाहसेवाॱसम्पर्कशब्दः ४१ समाप्तम् ।
+```
 
-The built-in server's `/api/ws` (`/सेवा/वार्ता`) is a complete example. It answers a JSON text `{"n":10}` with `{"n":10,"fib":55}`, closes on the text `bye`, and sends anything else back as it came.
+A broadcast reaches every connection in the framework's connection table. Offline (`बहुनिवेशः`, the `bahu` command), that table holds many connections, and the tests broadcast across three. The runtime's socket device still serves one client per run, so on the built-in server the table holds one connection, and a broadcast goes to that one. When Sassembly gives the socket device many connections, the same calls reach all of them.
+
+**Subprotocols.** A client may offer subprotocols in `Sec-WebSocket-Protocol`. Before `वार्तास्वीकारः`, call `वार्ताउपविधिः` once for each name the route speaks, best first. The name is ASCII, packed eight octets to a word as for `शीर्षान्वेषणम्`. The first name the client listed is kept (names match exactly, letter case included), and `वार्तास्वीकारः` sends it back in `Sec-WebSocket-Protocol`. If the client listed none of them, no subprotocol is named. RFC 6455 leaves it to the client to close in that case.
+
+```
+॰ "pravaha.v1", then "chat"
+अ भवति प्रवाहसेवाॱवार्ताउपविधिः आरभ्य ३३४२०६७१६६२९२८३२८८० ऽ १२६६२ ऽ ० समाप्तम् ।
+अ भवति प्रवाहसेवाॱवार्ताउपविधिः आरभ्य १९५२५४०७७१ ऽ ० ऽ ० समाप्तम् ।
+```
+
+**Compression (permessage-deflate, RFC 7692).** Set `वार्तासंपीडनइष्टम्` to `१` and the server agrees to permessage-deflate when a client offers it, as browsers do. The answer is `permessage-deflate; server_no_context_takeover; client_no_context_takeover`, so each message is compressed on its own in both directions. An offer is taken when every parameter is known, none comes twice and the values are in range (`8` to `15`). An offer that limits `server_max_window_bits` below `15` is passed over, because the server compresses with a 32,768-octet window. The framework inflates a compressed message before the application sees it; the application reads it as any other. A message the server sends with `वार्ताप्रेषणम्` is compressed when it is at least `वार्तासंपीडनसीमा` octets long (`१२८` unless changed) and comes out shorter; otherwise it goes as it is, which RFC 7692 allows. Compressed data that is not DEFLATE closes the connection with `1007`. A message that inflates past `देहसीमा`, or that would not fit in the connection's buffer with the frames after it, closes it with `1009`. Compression costs instructions. Under the emulator, compressing a 3,000-octet answer of varied text takes about 6 million, and it goes out as about 190 octets. Inflating the same message takes about 0.4 million.
+
+**Closing.** `वार्तासमापनम्` code closes the WebSocket from the server's side; use `१०००` for a normal close. Messages that arrive after it are not handed over. When the client closes, the framework sends the close back with the same code, and `वार्तासमापनसङ्केतः` holds the code the client sent (`1005` when its close had none). If the server failed the connection, it holds the code the server sent. If the connection ended with no close frame from the client, it holds `1006` (RFC 6455, 7.1.5). The connection then ends, and `प्रतीक्षा` reports it as any other (`०`, or `५` with notices on). Read `वार्तासमापनसङ्केतः` at `५`: with many connections it belongs to the connection that has just closed.
+
+**What the framework does by itself.** It answers each ping with a pong, and checks each frame. A frame that breaks RFC 6455 closes the connection with code `1002`: a frame from the client that is not masked, a reserved bit set (RSV1 is allowed only on the first frame of a compressed message, and only when compression was agreed), an unknown opcode, a continuation with no message to continue, a new message before the last one ended, a control frame that is fragmented or longer than 125 octets, or a close with a bad code. Text that is not UTF-8 closes it with `1007`. A message longer than `देहसीमा` closes it with `1009`. `वार्तागणः` counts the messages handed over, and `वार्तासक्रिया` is `१` while the connection being served is an open WebSocket.
+
+**Many connections.** Each connection keeps its own WebSocket state, so a WebSocket and ordinary requests can be served side by side. That state includes whether a message is being sent in fragments and whether compression was agreed. `वार्ताप्रेषणम्` answers on the connection whose message the application holds; the broadcasts above reach the others.
+
+**Limits.** permessage-deflate is the only extension; any other is ignored, and none is named back. The server never takes over a compression context from one message to the next. A message is at most `देहसीमा` octets after it is inflated. Fragments and broadcasts are sent uncompressed.
+
+The built-in server's `/api/ws` (`/सेवा/वार्ता`) is a complete example. It agrees to compression and names `pravaha.v1` or `chat` when the client offers them. It answers a JSON text `{"n":10}` with `{"n":10,"fib":55}` and closes on the text `bye`. It answers `stream` with `one two three` in three fragments. `all:T` sends `T` to every WebSocket. `join:D` puts the connection in room `D` (one digit), and `room:T` sends `T` to the others in that room. Anything else is sent back as it came.
 
 ## 10. What the framework does for you, and its limits
 

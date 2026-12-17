@@ -1151,7 +1151,69 @@ HTTP/1.1 200 OK
 \x88\x02\x03\xe8
 बहुसम्पर्कः | सेविताः 4 | अस्वीकृताः 0'
 [ "$WSM" = "$WSM_WANT" ] || { echo "WebSocket on many connections: got"; echo "$WSM"; exit 1; }
-echo "✓ WebSocket verified: SHA-1 (FIPS 180-4 vectors) and the RFC 6455 handshake key; text, binary, JSON, fragments with a ping between, pings, 16- and 64-bit lengths, the close handshake from either side; a refused upgrade (426); each protocol fault closed with its code (1002, 1007, 1009); two WebSockets and a plain connection interleaved offline; exact replay"
+# subprotocols and permessage-deflate (RFC 7692): the server picks the first of its own names the client
+# offers; it agrees to compression, inflates what the client compressed (whole, and cut in fragments) and
+# compresses a long answer; "stream" is answered in three fragments
+WS4=$(ws_live 18335 ws4 proto=chat,pravaha.v1 'ext=permessage-deflate; client_max_window_bits' hs text=hello ztext=नमस्ते 'ztext={"n":10}' text=stream zbig=3000 zfrag=alpha,beta,gamma close=1000)
+WS4_WANT='HTTP/1.1 101 Switching Protocols s3pPLMBiTxaQ9kYGzzhZRbK+xOo= | pravaha.v1 | permessage-deflate; server_no_context_takeover; client_no_context_takeover
+text hello
+text नमस्ते
+text {"n":10,"fib":55}
+text NOT-FIN one 
+op0 NOT-FIN two 
+op0 three
+text (deflate) 3000 octets agn...
+text alpha,beta,gamma
+close 1000'
+[ "$WS4" = "$WS4_WANT" ] || { echo "WebSocket subprotocol and compression: got"; echo "$WS4"; exit 1; }
+WS4_REPLAY=$(replay "" "$TEST_DIR/ws4.log" build/pravaha_tcp.elf 2>&1)
+same_run "$TEST_DIR/ws4.err" "$WS4_REPLAY"
+# an offer the server cannot keep (a window under 15 bits) is declined, so a compressed frame is then a fault
+WS5=$(ws_live 18336 ws5 proto=chat 'ext=permessage-deflate; server_max_window_bits=10' hs ztext=x)
+[ "$WS5" = $'HTTP/1.1 101 Switching Protocols s3pPLMBiTxaQ9kYGzzhZRbK+xOo= | chat\nclose 1002' ] || { echo "declined offer: got $WS5"; exit 1; }
+# compressed-message faults: RSV1 on a continuation or a ping -> 1002; data that is not DEFLATE -> 1007;
+# a message that inflates past देहसीमा -> 1009
+ws_zfault() {  # ws_zfault <port> <want> <step>...: as ws_fault, after a handshake that agrees to compression
+    WSF=$((WSF + 1))
+    local got; got=$(ws_live "$1" "wsf$WSF" ext=permessage-deflate hs "${@:3}" | tail -1)
+    [ "$got" = "$2" ] || { echo "WebSocket compression fault ${*:3}: want '$2', got '$got'"; exit 1; }
+}
+ws_zfault 18337 'close 1002' raw=418137fa213d56c08137fa213d55
+ws_zfault 18337 'close 1002' raw=c98037fa213d
+ws_zfault 18337 'close 1007' raw=c18337fa213d30fd26
+ws_zfault 18337 'close 1009' zbig=70000
+# offline, many connections, with notices: three WebSockets and their subprotocols; a message to all of them;
+# a room (connection word ४१) where only the others in it hear; a message in fragments; one closes with 1000,
+# two go away with no close frame (1006). No frame here holds a zero octet: an argument cannot carry one.
+fr proto=chat,pravaha.v1 hs; P1=$FR; fr proto=chat hs; P2=$FR; fr text=join:7; JN=$FR; fr text=all:hi; AL=$FR; fr text=room:yo; RM=$FR; fr text=stream; ST=$FR
+WSB=$(YANTRA_STEPS=400000000 sassembly-run build/pravaha_t1.elf bahu n "1:$P1" "2:$P2" "3:$HS" "1:$JN" "2:$JN" "1:$AL" "1:$RM" "3:$ST" "2:$C" "1:" "3:" 2>/dev/null | python3 -c '
+import sys
+d = sys.stdin.buffer.read().replace(b"\r", b"").decode("utf-8", "surrogateescape")
+print("".join(c if c == "\n" or " " <= c < "\x7f" or "ऀ" <= c < "ঀ" else "\\x%02x" % (ord(c) & 255) for c in d), end="")' \
+    | grep -a -v '^Upgrade\|^Connection: Upgrade\|^Sec-WebSocket-Accept\|^$')
+WSB_WANT='#1
+HTTP/1.1 101 Switching Protocols
+Sec-WebSocket-Protocol: pravaha.v1
+#2
+HTTP/1.1 101 Switching Protocols
+Sec-WebSocket-Protocol: chat
+#3
+HTTP/1.1 101 Switching Protocols
+#1
+\x81\x02hi
+#2
+\x81\x02hi
+#3
+\x81\x02hi
+#2
+\x81\x02yo
+#3
+\x01\x04one \x00\x04two \x80\x05three
+#2
+\x88\x02\x03\xe8
+बहुसम्पर्कः | सेविताः 3 | अस्वीकृताः 0 | उद्घाटिताः 3 | समापिताः 3 | तेषु निवेदनानि 3 | वार्तासमापनानि 1000 1006 1006'
+[ "$WSB" = "$WSB_WANT" ] || { echo "WebSocket broadcast offline: got"; echo "$WSB"; exit 1; }
+echo "✓ WebSocket verified: SHA-1 (FIPS 180-4 vectors) and the RFC 6455 handshake key; text, binary, JSON, fragments with a ping between, pings, 16- and 64-bit lengths, the close handshake from either side; a refused upgrade (426); each protocol fault closed with its code (1002, 1007, 1009); a subprotocol chosen; permessage-deflate agreed or declined, compressed messages inflated (whole and in fragments) and a long answer compressed, with its faults; a message sent in fragments; two WebSockets and a plain connection interleaved offline; a broadcast to all and to a room; close codes 1000 and 1006; exact replay"
 
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then

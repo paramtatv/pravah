@@ -8,13 +8,27 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: WebSocket compression, subprotocols, fragments, broadcast and close code 1006
+- **Compression (permessage-deflate, RFC 7692).** With `वार्तासंपीडनइष्टम्` set to `१`, the handshake agrees to permessage-deflate when the client offers a form the server can keep. Each message is compressed on its own (`server_no_context_takeover; client_no_context_takeover`). A compressed message is inflated before the application sees it, whether it came whole or in fragments. `वार्ताप्रेषणम्` compresses a message of at least `वार्तासंपीडनसीमा` octets (`१२८`) when that makes it shorter. Data that is not DEFLATE closes with `1007`. A message that inflates past `देहसीमा` closes with `1009`. RSV1 anywhere else still closes with `1002`.
+- **New module `विस्तारः` (`src/vistara.t1`): inflate.** It handles stored, fixed and dynamic blocks. Like the gzip module, it is written in the Python subset (`tools/gen/inflate_src.py`) and translated. `tools/gen/test_inflate.py` checks it against `zlib` at every level, with a final block and with RFC 7692's 4 octets removed, and against the gzip module's own output. `make gen-check` runs it.
+- **Subprotocols.** Before `वार्तास्वीकारः`, a route calls `वार्ताउपविधिः` with each name it speaks, best first. The first name the client listed is named in the `101`.
+- **A message in fragments.** `वार्ताखण्डप्रेषणम्` sends what was written as one fragment; the call marked last ends the message. Until then, other messages wait their turn.
+- **Broadcast.** `वार्ताप्रसारणम्` sends a message to every open WebSocket, with or without the connection being served. `वार्तासमूहप्रसारणम्` sends only to those whose connection word holds a value, which makes rooms. Offline, with many connections, it reaches all of them. The socket device still serves one client per run, so on the built-in server it reaches that one until Sassembly gives the device many connections.
+- **Close code 1006.** A WebSocket that ends with no close frame now reports `1006` in `वार्तासमापनसङ्केतः`. The code is reset each time a connection is loaded, so with many connections it belongs to the connection that has just closed.
+- **The built-in server's `/api/ws`** agrees to compression. It names `pravaha.v1` or `chat` when offered. It answers `stream` in three fragments, sends `all:T` to every WebSocket, and makes rooms with `join:D` and `room:T`. The offline `bahu` summary lists each WebSocket's close code when notices are on.
+- **Plain HTTP costs the same.** The recorded 5,000-request session sends the same octets in 153,411,175 instructions, against 153,411,150 before. Compression is paid only where it is used: under the emulator, about 6 million instructions to compress a 3,000-octet answer and 0.4 million to inflate one.
+- Test section 17 adds the following:
+  - Over the socket: a subprotocol chosen; compression agreed; compressed messages whole and in fragments; a compressed answer; a declined offer; four compression faults; exact replay.
+  - Offline: three WebSockets with a broadcast to all and to a room, a message in fragments, and close codes `1000`, `1006` and `1006`.
+- `tests/bench.sh` lists `src/sha1.t1` and `src/vistara.t1` with the other modules.
+
 ### Added: WebSockets (RFC 6455)
 - **A route can accept a WebSocket.** `वार्तास्वीकारः` checks the opening handshake and answers `101` with `Sec-WebSocket-Accept`. A request that is not a handshake can be refused with `वार्तानिषेधः` (`426 Upgrade Required`).
 - **Messages reach the application whole.** `प्रतीक्षा` returns `६` when a message has arrived, with fragments joined. The message is read with the body readers, and `वार्ताप्रकारः` says text or binary. `वार्ताप्रेषणम्` sends what the application wrote as one message. `वार्तासमापनम्` closes from the server's side.
 - **The framework handles the protocol.** It answers pings, echoes a close, and closes with `1002` on a frame that breaks RFC 6455, `1007` on text that is not UTF-8 and `1009` on a message over `देहसीमा`. Each connection keeps its own WebSocket state, so WebSockets and ordinary requests are served side by side.
 - **New module `एकसारः` (`src/sha1.t1`):** SHA-1 and base64, for the handshake. The CLI has `sha1 <text>`.
 - **The built-in server has `/api/ws` (`/सेवा/वार्ता`).** It answers `{"n":N}` with the Fibonacci number, closes on `bye`, and sends anything else back.
-- **Not included:** extensions such as `permessage-deflate`, subprotocols, and sending to connections other than the one being served.
+- **Not included in the first version:** extensions such as `permessage-deflate`, subprotocols, and sending to connections other than the one being served. The next entry adds them.
 - **Plain HTTP costs almost the same.** The recorded 5,000-request session sends the same octets (SHA-256 unchanged) in 153.4M instructions, against 153.1M before.
 - Test section 17 covers SHA-1, the handshake, messages, fragments, ping and close, each protocol error, three connections offline and exact replay.
 
