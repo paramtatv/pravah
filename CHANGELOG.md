@@ -21,7 +21,13 @@ All notable changes to **Pravaha** are documented in this file.
 - **Cost.**
   - With no proxy trusted, the recorded 900-request session sends the same octets in 34,796,926 instructions, against 34,699,402 before (about 108 a request).
   - With one proxy trusted and both `X-Forwarded-*` headers sent, a request takes about 15,100 instructions more, most of it the two header lookups.
-- **Not yet checked against a running Caddy.** `deploy/Caddyfile` was written from Caddy's documentation. The supervisor, the header reading and the restarts are tested; Caddy itself was not available where this was built.
+- **Checked against Caddy v2.11.9.**
+  - `caddy validate` accepts `deploy/Caddyfile`, and `caddy fmt` leaves it unchanged.
+  - Live check: Caddy sat in front of the supervisor, with the site address changed to `http://localhost:18450` and the upstream port changed. Otherwise the config was as shipped.
+  - `/api/client` answered `"proxied":true` with Caddy's own client address. An `X-Forwarded-For` or `Forwarded` header sent by the client did not reach Pravaha.
+  - A WebSocket upgrade got 501.
+  - HTTP/2 clients were served.
+  - 40 requests in sequence and 30 at once all got 200, over the one kept-alive connection to Pravaha.
 - Suite section 20 (`tests/proxy_client.py`) covers twelve sets of forwarded headers with one, two and no proxies trusted, the log line, exact replay, and the supervisor across three connections.
 
 ### Added: HTTP/2 (RFC 9113) on the built-in server

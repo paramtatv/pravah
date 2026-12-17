@@ -7,7 +7,6 @@
 # Replace example.com with your domain. Its DNS records must point at this machine, and ports
 # 80 and 443 must be open. To try it on one machine first, use `localhost` instead: Caddy then
 # uses its own local certificate authority.
-
 {
 	# an address for the certificate authority's notices (optional)
 	# email admin@example.com

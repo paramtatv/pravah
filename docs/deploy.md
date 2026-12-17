@@ -150,7 +150,7 @@ curl https://example.com/health
 curl https://example.com/api/client     # your address, "secure":true, "proxied":true
 ```
 
-To try the whole setup on one machine first, use `localhost` in place of the domain. Caddy then issues a certificate from its own local authority, which `caddy trust` adds to the system's trust store.
+To try the whole setup on one machine first, use `localhost` in place of the domain. Caddy then issues a certificate from its own local authority, which `caddy trust` adds to the system's trust store. Send requests to `localhost` itself, not `127.0.0.1`. A request whose host matches no site address gets an empty `200` from Caddy and never reaches Pravaha.
 
 What each setting in the Caddyfile does:
 
