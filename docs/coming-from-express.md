@@ -91,6 +91,9 @@ Two differences show here:
 | `res.redirect(301, url)` | `पुनर्निर्देशनम्` route name, `३०१` |
 | `express.Router()` mounted with `app.use('/admin', router)` | `मार्गसमूहः` number, path, the group's routes, `मार्गसमूहान्तः`; `प्राप्तसमूहः` and `समूहान्तर्गतम्` tell the loop which group matched, for checks on the whole group |
 | `vhost('api.example.com', app)` | `आतिथेयशब्दः` ..., `आतिथेयान्तः`, then the host's routes; `आतिथेयचयनम्` `०` goes back to routes for any host. `*.example.com` matches the names below it |
+| `app.set('trust proxy', 1)` | `प्रवाहसेवाॱअग्रेषणविश्वासः भवति १ ।` once, before the first request |
+| `req.ip` | `ग्राहकपता`[0 .. `ग्राहकपतादै`): the address the trusted proxy names (empty when none is trusted) |
+| `req.secure`, `req.protocol` | `सुरक्षितम्`: `१` when the client used `https` |
 
 ### The request
 
@@ -182,7 +185,7 @@ Most of these depend on the Sassembly runtime, not on the framework. [What Prava
 - **Timers and dates.** There is no clock, so there is no `setTimeout`, no `Date` header, no `Last-Modified`, and sessions and signed cookies do not expire by time.
 - **Random numbers.** There is no random source, so session cookies are unguessable only because they are signed.
 - **Outbound connections.** There is no outbound TCP, so an application cannot call another service. KoshaDB is read from its files through the [KoshaDB bridge](koshadb-bridge.md).
-- **TLS.** There is no TLS, so HTTP/2 is spoken in the clear (h2c), which browsers do not use. Put a proxy that speaks TLS in front.
+- **TLS.** Pravaha has no TLS of its own, so HTTP/2 is spoken in the clear (h2c), which browsers do not use. [Deploying](deploy.md) puts Caddy in front for TLS, HTTP/2 and HTTP/3 to browsers.
 - **Server timeouts** (`server.headersTimeout`, `keepAliveTimeout`). With no clock, the framework counts instead: `शीर्षखण्डसीमा` closes a connection whose headers arrive in too many pieces, and `सम्पर्कनिवेदनसीमा` limits the requests on one connection.
 - **Templates.** There is no template engine. Write HTML with `शब्दलेखः` and `पाठलेखः`, and request text with `निरापदपाठलेखः`.
 - **Packages.** There is no package manager. An application is one module that imports the framework.

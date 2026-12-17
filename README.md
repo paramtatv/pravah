@@ -11,7 +11,7 @@
 
 ---
 
-**प्रवाह (Pravaha)** is a small HTTP/1.1 keep-alive server and application framework written entirely in **[Sassembly](https://github.com/paramtatv/sassembly)** `.t1`, a programming language whose keywords and identifiers are Sanskrit. The goal is a real counterpart to Node.js: a runtime you write server applications against, in Sanskrit. Today one `.t1` module is a whole server, and every route answers both in Devanagari (`/नमस्ते`) and in its Latin form (`/namaste`). It serves one client at a time, because that is what the Sassembly runtime's socket device allows; [Operations](docs/operations.md#5-what-pravaha-is-not-yet) lists the limits plainly.
+**प्रवाह (Pravaha)** is a small HTTP/1.1 keep-alive server and application framework written entirely in **[Sassembly](https://github.com/paramtatv/sassembly)** `.t1`, a programming language whose keywords and identifiers are Sanskrit. The goal is a real counterpart to Node.js: a runtime you write server applications against, in Sanskrit. Today one `.t1` module is a whole server, and every route answers both in Devanagari (`/नमस्ते`) and in its Latin form (`/namaste`). It serves one client at a time, because that is what the Sassembly runtime's socket device allows; [Operations](docs/operations.md#5-what-pravaha-is-not-yet) lists the limits plainly. To put an application on a public address with TLS today, [Deploying](docs/deploy.md) puts Caddy in front: Caddy takes every client and passes their requests to Pravaha one at a time, and a script starts Pravaha again after each connection.
 
 <p align="center"><img src="assets/readme/features.png" alt="Why Pravaha: one module, one server; two scripts, one name; real HTTP; signed requests; the KoshaDB bridge; SHA-256 and HMAC-SHA256 written in .t1" width="100%"></p>
 
@@ -107,6 +107,7 @@ Every module and every route is listed in the [full reference](docs/reference.md
 | [Build an API](docs/build-an-api.md) | The `प्रवाहसेवा` framework: routes by method, path and query; two scripts, one name; JSON bodies, forms, multipart, cookies, sessions, uploads, responses |
 | [Coming from Node.js and Express](docs/coming-from-express.md) | How an Express application is laid out in Pravaha, and which Pravaha call does the work of each Express call and package |
 | [Security](docs/security.md) | The three `रक्षकः` mechanisms (token bucket, circuit breaker, signed requests), path checks, protective headers, body limits, signed cookies, CORS |
+| [Deploying behind Caddy](docs/deploy.md) | A public address with TLS: Caddy in front, the restart script, the client's address from `X-Forwarded-For`, logs and replay |
 | [Operations](docs/operations.md) | Building and testing, measurements, the access log, the native route, the legacy T0 interpreter, what Pravaha is not yet, what it needs from the runtime |
 | [KoshaDB bridge](docs/koshadb-bridge.md) | How Pravaha reads KoshaDB's page files directly, checks CRC-32C and row visibility, and guards the reads with a circuit breaker |
 | [Full reference](docs/reference.md) | The complete technical reference: every API call, every module, every route of the built-in server, every test |

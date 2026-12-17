@@ -8,6 +8,22 @@ All notable changes to **Pravaha** are documented in this file.
 
 ## [Unreleased] — Claims corrected, limiter / breaker / signed auth made real
 
+### Added: deploying behind Caddy, and the client's address from a trusted proxy
+- **`docs/deploy.md` puts an application on a public address with TLS.** Caddy faces the clients, gets the certificate, and speaks HTTP/1.1, HTTP/2 and HTTP/3. It passes their requests to Pravaha on `127.0.0.1` one at a time, over one kept-alive connection. The guide states what this gives and what it does not: requests are served one at a time, WebSockets are refused, and everything runs on one machine.
+- **`deploy/Caddyfile`.** It uses one connection to Pravaha (`max_conns_per_host 1`), keeps trying to connect while Pravaha restarts, and closes the idle connection before the runtime's 30-second limit. It removes a client's own `Forwarded` header and refuses WebSockets.
+- **`deploy/pravaha-supervise.sh` starts the program again after each connection**, with a new event log each time. It keeps the newest `PRAVAHA_KEEP_LOGS` logs, writes the program's output to `requests.log` with the time, and waits longer after each run that ends with an error. It stops cleanly on `SIGTERM`. `deploy/pravaha.service` runs it under systemd.
+- **The client's address and scheme from a trusted proxy.** `अग्रेषणविश्वासः` says how many proxies stand in front (`०` unless set: nothing is read). With *n*, each request's `ग्राहकपता` is the *n*th address from the right of `X-Forwarded-For`, and `सुरक्षितम्` is `१` when `X-Forwarded-Proto` says `https`. `Forwarded` (RFC 7239) is read for what those do not say. Quotes, IPv6 brackets and ports are taken off. An address holding other octets, or longer than 64 octets, is refused. `अग्रेषितम्` says whether a proxy header was there.
+- **The built-in server** reads the number of trusted proxies from the file `अग्रेषणविश्वासः` of its file root. It answers `/api/client` with `{"ip":…,"secure":…,"proxied":…}` and adds `| ग्राहकः <address>` to its log line.
+- **Measured here** (Apple M-series, native):
+  - A new connection to Pravaha costs about 0.2 s: the runtime takes about 95 ms to listen and 38 ms to exit, and the script adds about 35 ms.
+  - One kept-alive connection serves about 400 small requests a second.
+  - The first run of a new program takes about 3 s to translate.
+- **Cost.**
+  - With no proxy trusted, the recorded 900-request session sends the same octets in 34,796,926 instructions, against 34,699,402 before (about 108 a request).
+  - With one proxy trusted and both `X-Forwarded-*` headers sent, a request takes about 15,100 instructions more, most of it the two header lookups.
+- **Not yet checked against a running Caddy.** `deploy/Caddyfile` was written from Caddy's documentation. The supervisor, the header reading and the restarts are tested; Caddy itself was not available where this was built.
+- Suite section 20 (`tests/proxy_client.py`) covers twelve sets of forwarded headers with one, two and no proxies trusted, the log line, exact replay, and the supervisor across three connections.
+
 ### Added: HTTP/2 (RFC 9113) on the built-in server
 - **A connection may speak HTTP/2.** On a socket, a connection that opens with the HTTP/2 preface (h2c with prior knowledge), or that asks for `Upgrade: h2c` and gets `101`, speaks HTTP/2. The application's routes answer it as they answer HTTP/1.1; nothing in an application changes.
 - **New module `द्वयम्` (`src/dvaya.t1`).** It reads frames and HPACK (RFC 7541, with Huffman codes and the dynamic table). It gives each request to the framework as HTTP/1.1 text, with the body chunked, and turns the HTTP/1.1 response into HEADERS, CONTINUATION and DATA frames. It is written in the Python subset (`tools/gen/h2_src.py`) and translated.

@@ -1398,6 +1398,59 @@ else
 fi
 echo "✓ HTTP/2 verified: HPACK with Huffman codes and the dynamic table (RFC 7541 C.4), PING, a malformed request reset while the connection goes on, two requests sent together answered in turn, a Devanagari path, a 150,000-octet file through a window of 1,000 octets, the client's GOAWAY; GOAWAY for a block that cannot be decoded and for a missing SETTINGS${H2CURL}; exact replay"
 
+# 20. Behind a proxy. The client's address and scheme from X-Forwarded-For / X-Forwarded-Proto
+#     and Forwarded (RFC 7239), read only when the file root's अग्रेषणविश्वासः says how many proxies
+#     are trusted; and deploy/pravaha-supervise.sh, which starts the server again after each connection.
+PXROOT="$TEST_DIR/pxroot"; mkdir -p "$PXROOT"
+px_run() {  # px_run <port> <trusted proxies, or "none">: the forwarded-header cases, then replay
+    rm -f "$PXROOT/अग्रेषणविश्वासः"
+    [ "$2" = none ] || printf '%s\n' "$2" > "$PXROOT/अग्रेषणविश्वासः"
+    live "$PXROOT" "$TEST_DIR/px_$2.log" "$1" build/pravaha_tcp.elf > "$TEST_DIR/px_$2.out" 2> "$TEST_DIR/px_$2.err" &
+    local pid=$!
+    wait_listen "$TEST_DIR/px_$2.err"
+    PXOUT=$(python3 tests/proxy_client.py headers "$1")
+    wait "$pid"
+    same_run "$TEST_DIR/px_$2.err" "$(replay "$PXROOT" "$TEST_DIR/px_$2.log" build/pravaha_tcp.elf 2>&1)"
+}
+px_ans() { printf '200 {"ip":"%s","secure":%s,"proxied":%s}\n' "$@"; }
+px_run 18346 1
+PX_WANT=$(px_ans "" false false; px_ans 203.0.113.7 true true; px_ans 198.51.100.2 false true
+    px_ans 9.9.9.9 false true; px_ans 2001:db8::1 true true; px_ans 2001:db8::2 false true
+    px_ans 2001:db8:cafe::17 true true; px_ans 5.5.5.5 true true; px_ans _hidden true true
+    px_ans 7.7.7.7 false true; px_ans "" false true; px_ans "" false true)
+[ "$PXOUT" = "$PX_WANT" ] || { echo "Forwarded headers, one proxy trusted: got"; echo "$PXOUT"; exit 1; }
+grep -q -F 'मार्गः 35 | स्थितिः 200 | ग्राहकः 203.0.113.7' "$TEST_DIR/px_1.out" || { echo "Forwarded headers: no client in the log line"; exit 1; }
+px_run 18347 2
+PX_WANT=$(px_ans "" false false; px_ans 203.0.113.7 true true; px_ans 10.0.0.1 false true
+    px_ans 9.9.9.9 false true; px_ans 2001:db8::1 true true; px_ans 2001:db8::2 false true
+    px_ans 192.0.2.60 false true; px_ans 5.5.5.5 false true; px_ans _hidden true true
+    px_ans "" true true; px_ans "" false true; px_ans "" false true)
+[ "$PXOUT" = "$PX_WANT" ] || { echo "Forwarded headers, two proxies trusted: got"; echo "$PXOUT"; exit 1; }
+px_run 18348 none
+[ "$(grep -c -F '200 {"ip":"","secure":false,"proxied":false}' <<< "$PXOUT")" = 12 ] || { echo "Forwarded headers, no proxy trusted: got"; echo "$PXOUT"; exit 1; }
+if [ -n "$NATIVE_RUN" ]; then
+    # three connections one after another, each served by a new run; two event logs kept
+    printf '1\n' > "$PXROOT/अग्रेषणविश्वासः"
+    PRAVAHA_RUN="$NATIVE_RUN" PRAVAHA_FILES="$PXROOT" PRAVAHA_LOG_DIR="$TEST_DIR/svlogs" PRAVAHA_KEEP_LOGS=2 \
+        deploy/pravaha-supervise.sh build/pravaha_tcp.elf 18349 &
+    SVPID=$!
+    SVOUT=$(python3 tests/proxy_client.py connections 18349 3)
+    kill -TERM "$SVPID"; wait "$SVPID"
+    [ "$SVOUT" = "$(px_ans 198.51.100.1 false true; px_ans 198.51.100.2 false true; px_ans 198.51.100.3 false true)" ] \
+        || { echo "Supervisor: got"; echo "$SVOUT"; exit 1; }
+    [ "$(grep -c 'ग्राहकः 198.51.100.' "$TEST_DIR/svlogs/requests.log")" = 3 ] || { echo "Supervisor: requests.log"; cat "$TEST_DIR/svlogs/requests.log"; exit 1; }
+    grep -q 'supervise: stopped after' "$TEST_DIR/svlogs/runtime.log" || { echo "Supervisor: did not stop"; cat "$TEST_DIR/svlogs/runtime.log"; exit 1; }
+    if pgrep -f 'listen 127.0.0.1:18349' > /dev/null; then echo "Supervisor: a run outlived it"; exit 1; fi
+    [ "$(ls "$TEST_DIR/svlogs/events" | wc -l | tr -d ' ')" -le 2 ] || { echo "Supervisor: old event logs kept"; ls "$TEST_DIR/svlogs/events"; exit 1; }
+    SVLOG=$(ls "$TEST_DIR"/svlogs/events/*-3.log)
+    grep -a -q 'ग्राहकः 198.51.100.3' <<< "$(replay "$PXROOT" "$SVLOG" build/pravaha_tcp.elf 2>&1)" \
+        || { echo "Supervisor: the third run's event log did not replay"; exit 1; }
+    SVNOTE="; the supervisor served three connections with three runs, kept two event logs, one of which replays, and stopped cleanly"
+else
+    SVNOTE="; the supervisor check runs natively only"
+fi
+echo "✓ Behind a proxy verified: the client's address and scheme from X-Forwarded-For, X-Forwarded-Proto and Forwarded with one and two proxies trusted (IPv6, ports, quotes, lists across lines, refused addresses), nothing read when none is trusted, the address in the log line; exact replay${SVNOTE}"
+
 echo ""
 if [ "$KOSHA_SKIPPED" = "1" ]; then
     echo "PRAVAHA v0.6 TESTS PASSED — with 1 SKIPPED (KoshaDB integration, see above)"

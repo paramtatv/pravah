@@ -1,0 +1,38 @@
+# deploy/pravaha.service: a systemd unit that runs deploy/pravaha-supervise.sh. See docs/deploy.md.
+#
+# The paths assume the repository at /srv/pravaha, a user `pravaha`, and the Sassembly v1.2.2
+# native package unpacked at /opt/sassembly. Change them to suit, then:
+#   sudo cp deploy/pravaha.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now pravaha
+
+[Unit]
+Description=Pravaha application on 127.0.0.1:8080, behind Caddy
+After=network.target
+
+[Service]
+Type=simple
+User=pravaha
+Group=pravaha
+WorkingDirectory=/srv/pravaha
+Environment=PRAVAHA_RUN=/opt/sassembly/bin/sassembly-run
+Environment=PRAVAHA_FILES=/srv/pravaha/data
+Environment=PRAVAHA_LOG_DIR=/srv/pravaha/logs
+Environment=PRAVAHA_KEEP_LOGS=200
+# sassembly-run keeps the program's translation here (default ~/.cache/sassembly-native)
+Environment=SASSEMBLY_NATIVE_CACHE=/srv/pravaha/cache
+ExecStart=/srv/pravaha/deploy/pravaha-supervise.sh /srv/pravaha/build/pravaha_tcp.elf 8080
+# The script restarts the program after every connection by itself. systemd restarts the
+# script only if the script itself stops.
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/pravaha/data /srv/pravaha/logs /srv/pravaha/cache
+
+[Install]
+WantedBy=multi-user.target

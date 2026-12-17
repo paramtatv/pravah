@@ -17,7 +17,8 @@ An application is one `.t1` module that imports the framework, `प्रवा�
 9. [WebSockets](#9-websockets)
 10. [Who is asking: tokens and Basic auth](#10-who-is-asking-tokens-and-basic-auth)
 11. [HTTP/2](#11-http2)
-12. [What the framework does for you, and its limits](#12-what-the-framework-does-for-you-and-its-limits)
+12. [Behind a proxy](#12-behind-a-proxy)
+13. [What the framework does for you, and its limits](#13-what-the-framework-does-for-you-and-its-limits)
 
 ## 1. The shape of an application
 
@@ -593,7 +594,36 @@ The module `द्वयम्` reads the frames and the compressed headers (HPA
 
 Pravaha has no TLS, so this is HTTP/2 in the clear (h2c). Browsers speak HTTP/2 only over TLS; they reach Pravaha over HTTP/1.1, or over HTTP/2 through a proxy that speaks TLS.
 
-## 12. What the framework does for you, and its limits
+## 12. Behind a proxy
+
+A public application runs behind a proxy that speaks TLS, such as Caddy ([Deploying](deploy.md)). Every request then comes from the proxy, and the proxy names the client in `X-Forwarded-For` and `X-Forwarded-Proto`. Tell the framework how many proxies stand in front, once, before the first request:
+
+```
+प्रवाहसेवाॱअग्रेषणविश्वासः भवति १ ।
+```
+
+For each request it then sets `ग्राहकपता`[0 .. `ग्राहकपतादै`) to the client's address and `सुरक्षितम्` to `१` when the client used `https`:
+
+```
+यदि मार्गः समम् ९ आदि
+    अ भवति प्रवाहसेवाॱवस्तुआरम्भः ।
+    यदि प्रवाहसेवाॱसुरक्षितम् समम् ० आदि
+        ॰ only over https
+        प्रवाहसेवाॱस्थितिः भवति ४०३ ।
+        अ भवति प्रवाहसेवाॱअङ्कयुग्मम् आरभ्य उक्तम् दोषः इति ऽ ४०३ समाप्तम् ।
+    इति अन्यथा आदि
+        अ भवति प्रवाहसेवाॱकुञ्जी उक्तम् सङ्केतः इति ।
+        अ भवति प्रवाहसेवाॱपाठखण्डमानम् आरभ्य प्रवाहसेवाॱग्राहकपता ऽ ० ऽ प्रवाहसेवाॱग्राहकपतादै समाप्तम् ।
+    इति
+    अ भवति प्रवाहसेवाॱवस्तुअन्तः ।
+इति
+```
+
+With *n* proxies, the address is the *n*th from the right of `X-Forwarded-For`, because each proxy adds the address it received the request from at the right end. `Forwarded` (RFC 7239) is read for what the `X-Forwarded-*` headers do not say. An address that holds anything but letters, digits, `.`, `:`, `_` and `-` is refused, and `ग्राहकपतादै` is then `०`. While `अग्रेषणविश्वासः` is `०`, the default, nothing is read: a client could otherwise name any address it likes.
+
+The server listens on the loopback only, so any program on the same machine can reach it and send these headers. Do not base access control on the address on a machine you share.
+
+## 13. What the framework does for you, and its limits
 
 What the framework does for you: keep-alive and pipelined requests, `HEAD`, `Connection: close` and HTTP/1.0, `404` for an unknown path, `405` for a known path with another method (with an `Allow` header), `204` with `Allow` for `OPTIONS` on a known path and for `OPTIONS *` (every method some route has), `403` for a path with `..`, a backslash or control octets, `431` for a header block over 8,192 octets, `413` for a body over `देहसीमा` octets (65,536 unless changed; unless its route takes the body in pieces), `501` for a transfer coding other than chunked. A chunked request body is decoded as it arrives and read like any other body. `Expect: 100-continue` is answered. Each received octet is examined once.
 
