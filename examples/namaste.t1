@@ -37,9 +37,11 @@
 ॰   OPTIONS /गणना/योगः                its own answer: POST and PATCH, and to pages of other origins
 ॰                                    only Content-Type among the request headers
 ॰
-॰ Sessions carry a start number taken from the file सत्रयुगम् of the file root. Without a
-॰ file root that can be written to there is no such number, and the two session routes
-॰ answer 503: a cookie from an earlier run could otherwise name another visitor's session.
+॰ Sessions are kept in the file सत्राणि of the file root and read back at the next start, so
+॰ a visitor keeps their session across a restart. A run that finds no such file takes a
+॰ start number from the file सत्रयुगम्. Without a file root that can be written to there is
+॰ no such number, and the two session routes answer 503: a cookie from an earlier run could
+॰ otherwise name another visitor's session.
 ॰ When the file root has a file परमूलानि, the origins listed in it (one to a line) may read
 ॰ this server's responses from their pages (CORS), and the X-Total header the total's routes
 ॰ send. /प्रवेशः is never open to them.
@@ -109,10 +111,17 @@
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २४ ऽ उक्तम् गणना क्रमः इति समाप्तम् ।
     अ भवति प्रवाहसेवाॱपठनमार्गः आरभ्य २५ ऽ उक्तम् अवतरणम् ० इति समाप्तम् ।
     प्रवाहसेवाॱपत्रसञ्चयकालः भवति ३६०० ।
-    ॰ each run of the program gets a start number of its own from a counter in this file, so a
-    ॰ session cookie from an earlier run opens nothing. It is ० when the file could not be
-    ॰ written (no file root): this application then keeps no sessions.
-    चरः सत्रयुगलब्धम् ॱॱ न६४ भवति प्रवाहसेवाॱसत्रयुगपत्रम् उक्तम् सत्रयुगम् इति ।
+    ॰ sessions are kept in the file सत्राणि, so they outlast a restart: the sessions an earlier
+    ॰ run wrote there are read back, with that run's start number. When there is no such
+    ॰ file (or it is not whole), the run gets a start number of its own from a counter in
+    ॰ the file सत्रयुगम्, so a session cookie from an earlier run opens nothing. It is ० when
+    ॰ that file could not be written (no file root): this application then keeps no sessions.
+    चरः सत्रयुगलब्धम् ॱॱ न६४ भवति ० ।
+    यदि प्रवाहसेवाॱसत्रसञ्चयपत्रम् उक्तम् सत्राणि इति समम् १ आदि
+        सत्रयुगलब्धम् भवति प्रवाहसेवाॱसत्रयुगम् ।
+    इति अन्यथा आदि
+        सत्रयुगलब्धम् भवति प्रवाहसेवाॱसत्रयुगपत्रम् उक्तम् सत्रयुगम् इति ।
+    इति
     ॰ the origins whose pages may read the responses, when the file is there
     अ भवति प्रवाहसेवाॱपरमूलपत्रम् उक्तम् परमूलानि इति ।
     ॰ and the header of ours they may read

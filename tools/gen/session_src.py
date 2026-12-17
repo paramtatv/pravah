@@ -22,6 +22,13 @@ vkind = 0
 estart = 0
 eend = 0
 numbuf = B()
+# १ when a session was started, ended or changed since the store was last written out
+changed = 0
+# the store written out as octets (dump), or octets to read back (undump): see below
+fbuf = B()
+flen = 0
+# the start number undump found
+fepoch = 0
 
 
 # Size the store once. Safe to call again.
@@ -67,7 +74,7 @@ def release():
 # Start a new, empty session and use it. Takes a free place, or the place of the session
 # that has gone unused the longest. Returns the place; the serial number is in क्रमाङ्कः.
 def new():
-    global tick, serial, cur, evicted
+    global tick, serial, cur, evicted, changed
     init()
     p = limit
     q = 0
@@ -90,6 +97,7 @@ def new():
     table[(p * 3) + 1] = tick
     table[(p * 3) + 2] = 0
     cur = p
+    changed = 1
     return p
 
 
@@ -112,11 +120,12 @@ def open(p, s):
 
 # Forget the session in use and everything in it
 def destroy():
-    global cur
+    global cur, changed
     init()
     if cur < limit:
         table[cur * 3] = 0
         table[(cur * 3) + 2] = 0
+        changed = 1
     cur = limit
     return 0
 
@@ -173,6 +182,7 @@ def seek(key: B, kn):
 
 # Take the entry named कुञ्जी out of the session in use. Returns १ if it was there.
 def remove(key: B, kn):
+    global changed
     if seek(key, kn) == 0:
         return 0
     base = cur * cap
@@ -183,6 +193,7 @@ def remove(key: B, kn):
         store[q - d] = store[q]
         q += 1
     table[(cur * 3) + 2] = table[(cur * 3) + 2] - d
+    changed = 1
     return 1
 
 
@@ -190,6 +201,7 @@ def remove(key: B, kn):
 # under that name. Returns १, or ० (and changes nothing) when there is no session in
 # use, the name is empty or longer than २५५ octets, or the session has no room for it.
 def put(key: B, kn, kind, val: B, vn):
+    global changed
     init()
     if cur == limit:
         return 0
@@ -222,6 +234,7 @@ def put(key: B, kn, kind, val: B, vn):
         store[(p + 3) + j] = val[j]
         j += 1
     table[(cur * 3) + 2] = table[(cur * 3) + 2] + need
+    changed = 1
     return 1
 
 
@@ -264,3 +277,137 @@ def gettext(key: B, kn, out: B, lim):
         out[j] = store[vstart + j]
         j += 1
     return j
+
+
+# The store as octets, so that sessions can outlast the program. प्रवाहसेवा writes them to a
+# file with a CRC-32 after them, and reads them back at the next start.
+# "PRVSATR1", the number of places and their size (four octets each), the use counter, the
+# last serial number and the start number (eight each), how many sessions follow (four),
+# then for each its place (four), serial number and last use (eight each), its length
+# (four) and its octets. Numbers are high octet first.
+
+# v's low n octets, high first, at fbuf[p ..); returns the place after them
+def wnum(p, v, n):
+    j = 0
+    while j < n:
+        fbuf[p + j] = (v >> (((n - 1) - j) * 8)) & 255
+        j += 1
+    return p + n
+
+
+# the n octets at fbuf[p ..) as a number, high first
+def rnum(p, n):
+    v = 0
+    j = 0
+    while j < n:
+        v = (v << 8) + fbuf[p + j]
+        j += 1
+    return v
+
+
+# Write every session into fbuf[० .. flen), with the start number e. changed is ० after.
+def dump(e):
+    global flen, changed
+    init()
+    q = 0
+    while q < 8:
+        fbuf[q] = (3553995695496516176 >> (q * 8)) & 255
+        q += 1
+    p = wnum(8, limit, 4)
+    p = wnum(p, cap, 4)
+    p = wnum(p, tick, 8)
+    p = wnum(p, serial, 8)
+    p = wnum(p, e, 8)
+    p = wnum(p, count(), 4)
+    q = 0
+    while q < limit:
+        s = table[q * 3]
+        if s != 0:
+            used = table[(q * 3) + 2]
+            p = wnum(p, q, 4)
+            p = wnum(p, s, 8)
+            p = wnum(p, table[(q * 3) + 1], 8)
+            p = wnum(p, used, 4)
+            base = q * cap
+            j = 0
+            while j < used:
+                fbuf[p] = store[base + j]
+                p += 1
+                j += 1
+        q += 1
+    flen = p
+    changed = 0
+    return p
+
+
+# The longest dump this store can make
+def dumpmax():
+    init()
+    return (limit * (cap + 24)) + 44
+
+
+# Read the sessions in fbuf[० .. n), as dump wrote them, in place of every session kept
+# now. Returns १ and sets fepoch; ० when they are not whole, or were written by a store
+# with another number of places or another size (the store is then left as it was).
+def undump(n):
+    global tick, serial, cur, fepoch, changed
+    init()
+    if n < 44:
+        return 0
+    q = 0
+    while q < 8:
+        if fbuf[q] != ((3553995695496516176 >> (q * 8)) & 255):
+            return 0
+        q += 1
+    if rnum(8, 4) != limit:
+        return 0
+    if rnum(12, 4) != cap:
+        return 0
+    k = rnum(40, 4)
+    if k > limit:
+        return 0
+    # check every session before anything is changed
+    p = 44
+    j = 0
+    while j < k:
+        if (p + 24) > n:
+            return 0
+        if (rnum(p, 4) + 1) > limit:
+            return 0
+        if rnum(p + 4, 8) == 0:
+            return 0
+        used = rnum(p + 20, 4)
+        if used > cap:
+            return 0
+        p = (p + 24) + used
+        if p > n:
+            return 0
+        j += 1
+    if p != n:
+        return 0
+    q = 0
+    while q < (limit * 3):
+        table[q] = 0
+        q += 1
+    tick = rnum(16, 8)
+    serial = rnum(24, 8)
+    fepoch = rnum(32, 8)
+    p = 44
+    j = 0
+    while j < k:
+        q = rnum(p, 4)
+        used = rnum(p + 20, 4)
+        table[q * 3] = rnum(p + 4, 8)
+        table[(q * 3) + 1] = rnum(p + 12, 8)
+        table[(q * 3) + 2] = used
+        base = q * cap
+        p += 24
+        v = 0
+        while v < used:
+            store[base + v] = fbuf[p + v]
+            v += 1
+        p += used
+        j += 1
+    cur = limit
+    changed = 0
+    return 1
