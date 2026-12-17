@@ -69,13 +69,14 @@ A hand-written RFC 9112 parser reads the request octets in a single pass: each r
 
 ## What is in the repository
 
-The framework is seven modules, and it uses `src/sha256.t1` for signed cookies and `src/sha1.t1` for the WebSocket handshake. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`), which uses the hashing, KoshaDB, resilience and counter modules as libraries.
+The framework is eight modules, and it uses `src/sha256.t1` for signed cookies and `src/sha1.t1` for the WebSocket handshake. Two applications are written on it: the example (`examples/namaste.t1`) and the built-in server (`src/sevaka.t1`), which uses the hashing, KoshaDB, resilience and counter modules as libraries.
 
 | Module (मण्डलम्) | File | What it does |
 |---|---|---|
 | `प्रवाहसेवा` | `src/seva.t1` | The application framework: routes, request parsing, forms, uploads, cookies, sessions, JSON, responses, static files, `ETag`, WebSockets |
 | `लिपिः` | `src/lipi.t1` | Devanagari to Latin transliteration |
 | `सङ्कोचः` | `src/sankocha.t1` | gzip: DEFLATE with hash chains, lazy matching and per-block Huffman codes; CRC-32 |
+| `विस्तारः` | `src/vistara.t1` | Inflate: DEFLATE back to its octets, for compressed WebSocket messages |
 | `वस्तुपठनम्` | `src/vastupathana.t1` | Reads JSON text: finds a member or a list element, decodes a string, reads a number |
 | `बहुखण्डः` | `src/bahukhanda.t1` | Reads a `multipart/form-data` body |
 | `सत्रकोषः` | `src/satrakosha.t1` | The session store |
